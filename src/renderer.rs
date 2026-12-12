@@ -282,8 +282,9 @@ pub fn render(
                     Color::new(min + fade as u8, min + fade as u8, min + fade as u8, 0);
             }
 
-            // select bone if clicked (not while painting weights)
-            let painting = edit_mode.tool == Tool::PaintWeights;
+            // select bone if clicked (not while painting weights, or extruding: a press
+            // on the art starts a bone there)
+            let painting = matches!(edit_mode.tool, Tool::PaintWeights | Tool::Extrude);
             if !camera.on_ui && input.left_pressed && !renderer.on_point && !painting {
                 let bones = &armature.bones;
                 let idx = bones.iter().position(|bone| bone.id == on_click_id);
@@ -574,7 +575,7 @@ pub fn render(
     let ring_enabled = config.transform_rot_radius > 0. && config.transform_scale_radius > 0.;
     let idle_mouse = !input.left_down && !input.left_clicked || camera.on_ui;
     let selected = armature.sel_bone(&sel) != None && selections.bone_ids.len() == 1;
-    let ring_tool = !matches!(edit_mode.tool, Tool::Envelope | Tool::PaintWeights);
+    let ring_tool = !matches!(edit_mode.tool, Tool::Envelope | Tool::PaintWeights | Tool::Extrude);
     if !edit_mode.editing_mesh && !has_ik && idle_mouse && selected && ring_enabled && ring_tool {
         #[rustfmt::skip]
         transform_ring(config, camera, armature, &mut temp_arm, render_pass, renderer, events, edit_mode, &sel, queue, &mouse_pos);
@@ -593,7 +594,7 @@ pub fn render(
         && !renderer.dragging_tail
         && renderer.envelope_hovered.is_none()
         && renderer.envelope_drag.is_none()
-        && edit_mode.tool != Tool::PaintWeights
+        && !matches!(edit_mode.tool, Tool::PaintWeights | Tool::Extrude)
     {
         let mut unselect = true;
         for event in &events.events {
@@ -622,6 +623,7 @@ pub fn render(
         renderer.started_dragging_verts = false;
         renderer.dragging_tail = false;
         renderer.envelope_drag = None;
+        renderer.extrude_drag = None;
     } else if sel.vert_ids.len() > 0 && armature.sel_bone(&sel) != None && !camera.on_ui {
         if !renderer.started_dragging_verts {
             events.save_bone(selections.bone_idx);
@@ -658,7 +660,20 @@ pub fn render(
     // dragging the selected bone's tail handle
     if renderer.dragging_tail {
         if let Some(bone) = armature.sel_bone(&sel) {
-            drag_tail(events, input, armature, &temp_arm, bone.id, mouse_pos);
+            drag_tail(events, armature, &temp_arm, bone.id, mouse_pos, input.holding_mod);
+        }
+        return;
+    }
+
+    // Extrude: a press starts a bone at the selected bone's tail (at the cursor, with
+    // none selected); the drag aims the new bone and gives it its length
+    if edit_mode.tool == Tool::Extrude {
+        if let Some(id) = renderer.extrude_drag {
+            if input.left_down && input.mouse != input.mouse_prev_left {
+                drag_tail(events, armature, &temp_arm, id, mouse_pos, true);
+            }
+        } else if input.left_pressed && !camera.on_ui && !renderer.on_point && can_extrude(edit_mode) {
+            events.extrude_bone(mouse_pos);
         }
         return;
     }
@@ -889,6 +904,16 @@ pub fn render_screenshot(
     renderer: &Renderer,
     queue: &wgpu::Queue,
 ) {
+    // a bone added or removed since the last frame leaves the animated pose stale
+    // (events run before the autosave's screenshot, the pose is rebuilt after it)
+    let stale = armature.animated_bones.len() != armature.bones.len()
+        || (armature.animated_bones.iter())
+            .zip(&armature.bones)
+            .any(|(a, b)| a.id != b.id);
+    if stale {
+        armature.animated_bones = armature.bones.clone();
+    }
+
     let mut temp_arm = Armature::default();
     temp_arm.bones = armature.animated_bones.clone();
     armature.bones = runtime_construction(
@@ -958,7 +983,10 @@ fn simulate_physics(armature_bones: &mut Vec<Bone>, constructed_bones: &mut Vec<
         let s = Vec2::new(0.3, 0.3);
         let e = Vec2::new(0.6, 0.6);
         let arm_bone = &mut armature_bones[b];
-        let const_bone = &constructed_bones[b];
+        // the two lists are parallel; skip a bone the constructed pose doesn't have
+        let Some(const_bone) = constructed_bones.get(b).filter(|c| c.id == arm_bone.id) else {
+            continue;
+        };
         let prev_pos = arm_bone.phys_global_pos;
 
         // interpolate position
@@ -1383,15 +1411,16 @@ pub fn inheritance(
         }
 
         // apply physics, if armature_bones is provided
-        if arm_bones.len() > 0 {
+        // (the lists are parallel, unless a bone was just added or removed)
+        if let Some(arm_bone) = arm_bones.get(i).filter(|a| a.id == bones[i].id) {
             if bones[i].phys_rot_damping > 0. {
-                bones[i].rot = arm_bones[i].phys_global_rot;
+                bones[i].rot = arm_bone.phys_global_rot;
             }
             if bones[i].phys_pos_damping > 0. {
-                bones[i].pos = arm_bones[i].phys_global_pos;
+                bones[i].pos = arm_bone.phys_global_pos;
             }
             if bones[i].phys_scale_damping > 0. {
-                bones[i].scale = arm_bones[i].phys_global_scale;
+                bones[i].scale = arm_bone.phys_global_scale;
             }
         }
     }
@@ -2951,15 +2980,21 @@ fn tail_handle_bone<'a>(
     temp_arm.bones.iter().find(|b| b.id == id && b.length > 0. && b.bind_owner.is_none())
 }
 
+/// Extrude makes bones in the setup pose only: lengths aren't animated, and a pose
+/// would be baked into the new bone's place.
+pub fn can_extrude(edit_mode: &EditMode) -> bool {
+    !edit_mode.anim_open && !edit_mode.pose_mode
+}
+
 /// Drag a bone's tail to `mouse`: changes its length along its axis, so neither the bone
-/// nor its art turns. With the modifier key held, also aims the bone at the cursor.
+/// nor its art turns. With `aim`, also turns the bone to point at the cursor.
 fn drag_tail(
     events: &mut EventState,
-    input: &InputStates,
     armature: &Armature,
     temp_arm: &Armature,
     bone_id: i32,
     mouse: Vec2,
+    aim: bool,
 ) {
     let Some(bone) = temp_arm.bones.iter().find(|b| b.id == bone_id) else { return };
     let sx = bone.scale.x;
@@ -2971,7 +3006,7 @@ fn drag_tail(
     let mut length = (d.x * axis.x + d.y * axis.y).max(0.) / sx.abs();
 
     let rot_locked = ik::locks(&armature.bones, bone_id).0;
-    if input.holding_mod && !rot_locked && d.mag() > 0. {
+    if aim && !rot_locked && d.mag() > 0. {
         let mut world_rot = d.y.atan2(d.x);
         if sx < 0. {
             world_rot -= std::f32::consts::PI;

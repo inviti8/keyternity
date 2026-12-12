@@ -6,7 +6,7 @@
   Export: magick -background none -density 256 toolbar_icons.svg toolbar_icons.png
   (64 px per icon).
 -->
-<svg xmlns="http://www.w3.org/2000/svg" width="384" height="24" viewBox="0 0 384 24"
+<svg xmlns="http://www.w3.org/2000/svg" width="408" height="24" viewBox="0 0 408 24"
      fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
   <!-- 0 move -->
   <g transform="translate(0 0)">
@@ -94,5 +94,11 @@
   <g transform="translate(360 0)">
     <rect x="2.5" y="7" width="13" height="10" rx="1.5"/>
     <path d="M15.5 10.5l6-3.5v10l-6-3.5z"/>
+  </g>
+  <!-- 16 extrude -->
+  <g transform="translate(384 0)">
+    <circle cx="5.5" cy="18.5" r="2.5"/>
+    <path d="M7.5 16.5l6-6"/>
+    <path d="M17.5 3v7M14 6.5h7"/>
   </g>
 </svg>

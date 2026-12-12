@@ -330,7 +330,7 @@ pub fn draw(
             Tool::Pan => shared_ui.cursor_icon = egui::CursorIcon::Grab,
             Tool::Zoom if input.holding_alt => shared_ui.cursor_icon = egui::CursorIcon::ZoomOut,
             Tool::Zoom => shared_ui.cursor_icon = egui::CursorIcon::ZoomIn,
-            Tool::Pen => shared_ui.cursor_icon = egui::CursorIcon::Crosshair,
+            Tool::Pen | Tool::Extrude => shared_ui.cursor_icon = egui::CursorIcon::Crosshair,
             _ => {}
         }
     }
@@ -927,6 +927,9 @@ pub fn kb_inputs(
         }
     }
 
+    if input.consume_shortcut(&config.keys.tool_extrude) && renderer::can_extrude(edit_mode) {
+        events.set_tool(Tool::Extrude as usize);
+    }
     if input.consume_shortcut(&config.keys.tool_pan) {
         events.set_tool(Tool::Pan as usize);
     }
@@ -1992,6 +1995,7 @@ enum ToolIcon {
     Envelope,
     PaintWeights,
     Camera,
+    Extrude,
 }
 
 /// The canvas toolbar (docs/TOPOLOGY_TOOLS.md §2): tools on the left, the active
@@ -2057,10 +2061,25 @@ fn toolbar(
                     }
                 }
             }
+            // extrude: add bones, each from the last one's tail
+            let keys = &config.keys;
+            let mut hover = format!(
+                "{} ({})\n\n{}",
+                shared_ui.loc("toolbar.extrude"),
+                keys.tool_extrude.display(),
+                shared_ui.loc("toolbar.extrude_desc")
+            );
+            let can_extrude = renderer::can_extrude(edit_mode);
+            if !can_extrude {
+                hover += &format!("\n\n{}", shared_ui.loc("toolbar.extrude_needs_setup"));
+            }
+            let selected = edit_mode.tool == Tool::Extrude;
+            if tool_button(ui, shared_ui, config, ToolIcon::Extrude, selected, can_extrude, hover).clicked() {
+                events.set_tool(Tool::Extrude as usize);
+            }
             sep!();
 
             // navigation
-            let keys = &config.keys;
             #[rustfmt::skip]
             let nav = [
                 (ToolIcon::Pan, Tool::Pan, shared_ui.loc("toolbar.pan"), Some(keys.tool_pan)),
@@ -2327,6 +2346,15 @@ fn tool_options(
         if selection_button(snap, !edit_mode.pen_no_snap, ui).on_hover_text(snap_desc).clicked() {
             events.toggle_pen_snap();
         }
+        return;
+    }
+
+    // extrude: what a press does
+    if edit_mode.tool == Tool::Extrude {
+        let mut col = config.colors.text;
+        col -= Color::new(50, 50, 50, 0);
+        let hint = if renderer::can_extrude(edit_mode) { "toolbar.extrude_hint" } else { "toolbar.extrude_needs_setup" };
+        ui.label(egui::RichText::new(shared_ui.loc(hint)).color(col));
         return;
     }
 

@@ -73,6 +73,11 @@ DragonBones for game engines. Older files lose their IK.
   it too), or use *To child* in the bone panel. Photoshop import points group
   bones at their child group, and DragonBones import and export keep lengths.
   The groundwork for envelope skinning ([design](docs/ENVELOPES.md))
+- **Extrude tool** — build a skeleton on the canvas (B). Press and drag to add a
+  bone as a child of the selected one: it starts at that bone's tail (its
+  origin, if it has no length), points to the cursor, and becomes the
+  selection, so each drag continues the chain. Click a bone's point to branch
+  from it; with nothing selected, the new bone starts under the cursor
 - **Bind to Skeleton** — one click skins a mesh, as with Blender's automatic
   weights or Max's Skin modifier: Bind Pose is turned on, every skeleton bone in
   reach gets a bind, and every vertex is weighted from the bones' **envelopes**

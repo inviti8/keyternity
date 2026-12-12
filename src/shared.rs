@@ -1167,6 +1167,7 @@ pub struct KeyboardConfig {
     pub insert_keyframe_all: egui::KeyboardShortcut,
     pub delete_keyframe: egui::KeyboardShortcut,
     pub tool_pen: egui::KeyboardShortcut,
+    pub tool_extrude: egui::KeyboardShortcut,
     pub fit_view: egui::KeyboardShortcut,
 }
 
@@ -1268,6 +1269,7 @@ impl Default for KeyboardConfig {
             insert_keyframe_all:  shortcut_key!(egui::Modifiers::SHIFT, egui::Key::I),
             delete_keyframe:      shortcut_key!(egui::Modifiers::ALT, egui::Key::I),
             tool_pen:             regular_key!(egui::Key::K),
+            tool_extrude:         regular_key!(egui::Key::B),
             fit_view:             regular_key!(egui::Key::Home),
         }
     }
@@ -2704,6 +2706,8 @@ pub enum Tool {
     Envelope,
     /// Weight painting on the selected mesh (docs/ENVELOPES.md §4.5)
     PaintWeights,
+    /// Press and drag to add a bone from the selected bone's tail
+    Extrude,
 }
 
 impl Tool {
@@ -2988,6 +2992,8 @@ pub struct Renderer {
     /// the selected bone's tail handle is under the cursor / being dragged
     pub tail_hovered: bool,
     pub dragging_tail: bool,
+    /// the bone the Extrude tool just made, while its tail follows the cursor
+    pub extrude_drag: Option<i32>,
     pub clicked_vert_id: i32,
     pub is_hovering_bone: bool,
     pub mobile: bool,
@@ -3081,6 +3087,7 @@ pub enum Events {
     NewAnimation,
     NewStyle,
     NewBone,
+    ExtrudeBone,
     NewArmature,
     NewVertex,
 
@@ -3816,6 +3823,14 @@ impl EventState {
         self.events.push(Events::SetBoneTexture);
         self.values.push(bone_id as f32);
         self.str_values.push(tex);
+    }
+
+    /// Add a bone from the selected bone's tail; `cursor` (world space) places a root
+    /// bone when none is selected.
+    pub fn extrude_bone(&mut self, cursor: Vec2) {
+        self.events.push(Events::ExtrudeBone);
+        self.values.push(-1.);
+        self.str_values.push(format!("{}|{}", cursor.x, cursor.y));
     }
 
     pub fn edit_camera(&mut self, pos_x: f32, pos_y: f32, zoom: f32) {

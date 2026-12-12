@@ -19,6 +19,7 @@ mod dragonbones_import;
 mod envelope;
 mod envelope_tool;
 mod export_sequence;
+mod extrude;
 mod face;
 mod face_gen;
 mod face_panel_frames;

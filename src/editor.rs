@@ -31,7 +31,7 @@ pub fn iterate_events(
         type E = Events;
         #[rustfmt::skip]
         match last_event {
-            E::NewBone | E::DragBone | E::DeleteBone | E::PasteBone | E::RaiseGlobalZindex | E::SetBindPose | E::SetBindPoseAll | E::ClearBindPose | E::AddIk | E::RemoveIk => undo_states.new_undo_bones(&armature.bones),
+            E::NewBone | E::ExtrudeBone | E::DragBone | E::DeleteBone | E::PasteBone | E::RaiseGlobalZindex | E::SetBindPose | E::SetBindPoseAll | E::ClearBindPose | E::AddIk | E::RemoveIk => undo_states.new_undo_bones(&armature.bones),
             E::SetIkTargetSpace => undo_states.new_undo_bones(&armature.bones),
             E::SetIkChain | E::ToggleIkEnabled | E::DeleteIkTarget => undo_states.new_undo_bone(&armature.bones[selections.bone_idx]),
             E::BindToSkeleton | E::ClearAllBinds | E::AddBonesInReach => undo_states.new_undo_bones(&armature.bones),
@@ -1204,6 +1204,39 @@ pub fn simple_event(
             // mark this bone as selected, so focus isn't taken away from bone name input
             ui.prev_selected_bone_idx = idx;
         }
+        Events::ExtrudeBone => {
+            let mut cursor = str_value.split('|').filter_map(|p| p.parse::<f32>().ok());
+            let cursor = Vec2::new(cursor.next().unwrap_or(0.), cursor.next().unwrap_or(0.));
+            let parent = armature.sel_bone(&selections).map(|b| (b.id, b.length, b.name.clone()));
+            // `new_bone` adds a sibling after the bone's children, where its last child goes
+            let (_, idx) = armature.new_bone(parent.as_ref().map_or(-1, |p| p.0));
+            let name = extruded_name(&armature.bones, parent.as_ref().map(|p| p.2.as_str()));
+            let bone = &mut armature.bones[idx];
+            bone.name = name;
+            match parent {
+                // a child at local (length, 0) sits on its parent's tail
+                Some((id, length, _)) => {
+                    bone.parent_id = id;
+                    bone.pos = Vec2::new(length, 0.);
+                }
+                None => bone.pos = cursor,
+            }
+            let id = bone.id;
+            for p in armature.get_all_parents(false, id) {
+                armature.bones.iter_mut().find(|b| b.id == p.id).unwrap().folded = false;
+            }
+
+            // the new bone is the selection, so the next press continues the chain
+            selections.bone_idx = idx;
+            selections.bone_ids = vec![id];
+            selections.bind = -1;
+            selections.vert_ids = vec![];
+            ui.last_selected = "bone".to_string();
+            ui.selected_bone_first_time = true;
+            edit_mode.sel_time = 0.;
+            renderer.extrude_drag = Some(id);
+            *ui.saving.lock().unwrap() = Saving::Autosaving;
+        }
         Events::SetBoneTexture => {
             let frame = selections.anim_frame;
             armature.set_bone_tex(value as i32, str_value.clone(), selections.anim, frame);
@@ -2001,6 +2034,23 @@ pub fn breakdown_keyframes(armature: &mut Armature, anim: usize, frame: i32, bon
 
 /// The bones Key All keys: every bone without a texture (the skeleton, and controls
 /// such as IK targets), apart from Bind Pose helpers.
+/// Name for a bone extruded from `parent`: its name with the trailing number raised
+/// ("Arm" gives "Arm 2", then "Arm 3"), or "Bone" for a root; unique among `bones`.
+pub fn extruded_name(bones: &[Bone], parent: Option<&str>) -> String {
+    let stem = parent.unwrap_or("").trim_end_matches(|c: char| c.is_ascii_digit()).trim_end();
+    let (stem, mut n) = match parent {
+        Some(p) if !stem.is_empty() => (stem, p[stem.len()..].trim().parse::<u32>().unwrap_or(1) + 1),
+        _ => ("Bone", 1),
+    };
+    loop {
+        let name = if n == 1 { stem.to_string() } else { format!("{stem} {n}") };
+        if !bones.iter().any(|b| b.name == name) {
+            return name;
+        }
+        n += 1;
+    }
+}
+
 pub fn rig_bones(armature: &Armature) -> Vec<i32> {
     armature.bones.iter().filter(|b| b.tex.is_empty() && b.bind_owner.is_none()).map(|b| b.id).collect()
 }
