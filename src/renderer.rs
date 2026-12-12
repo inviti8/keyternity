@@ -282,9 +282,8 @@ pub fn render(
                     Color::new(min + fade as u8, min + fade as u8, min + fade as u8, 0);
             }
 
-            // select bone if clicked (not while painting weights, or extruding: a press
-            // on the art starts a bone there)
-            let painting = matches!(edit_mode.tool, Tool::PaintWeights | Tool::Extrude);
+            // select bone if clicked (not while painting weights)
+            let painting = edit_mode.tool == Tool::PaintWeights;
             if !camera.on_ui && input.left_pressed && !renderer.on_point && !painting {
                 let bones = &armature.bones;
                 let idx = bones.iter().position(|bone| bone.id == on_click_id);
@@ -575,7 +574,7 @@ pub fn render(
     let ring_enabled = config.transform_rot_radius > 0. && config.transform_scale_radius > 0.;
     let idle_mouse = !input.left_down && !input.left_clicked || camera.on_ui;
     let selected = armature.sel_bone(&sel) != None && selections.bone_ids.len() == 1;
-    let ring_tool = !matches!(edit_mode.tool, Tool::Envelope | Tool::PaintWeights | Tool::Extrude);
+    let ring_tool = !matches!(edit_mode.tool, Tool::Envelope | Tool::PaintWeights);
     if !edit_mode.editing_mesh && !has_ik && idle_mouse && selected && ring_enabled && ring_tool {
         #[rustfmt::skip]
         transform_ring(config, camera, armature, &mut temp_arm, render_pass, renderer, events, edit_mode, &sel, queue, &mouse_pos);
@@ -594,7 +593,7 @@ pub fn render(
         && !renderer.dragging_tail
         && renderer.envelope_hovered.is_none()
         && renderer.envelope_drag.is_none()
-        && !matches!(edit_mode.tool, Tool::PaintWeights | Tool::Extrude)
+        && edit_mode.tool != Tool::PaintWeights
     {
         let mut unselect = true;
         for event in &events.events {
@@ -623,7 +622,6 @@ pub fn render(
         renderer.started_dragging_verts = false;
         renderer.dragging_tail = false;
         renderer.envelope_drag = None;
-        renderer.extrude_drag = None;
     } else if sel.vert_ids.len() > 0 && armature.sel_bone(&sel) != None && !camera.on_ui {
         if !renderer.started_dragging_verts {
             events.save_bone(selections.bone_idx);
@@ -661,19 +659,6 @@ pub fn render(
     if renderer.dragging_tail {
         if let Some(bone) = armature.sel_bone(&sel) {
             drag_tail(events, armature, &temp_arm, bone.id, mouse_pos, input.holding_mod);
-        }
-        return;
-    }
-
-    // Extrude: a press starts a bone at the selected bone's tail (at the cursor, with
-    // none selected); the drag aims the new bone and gives it its length
-    if edit_mode.tool == Tool::Extrude {
-        if let Some(id) = renderer.extrude_drag {
-            if input.left_down && input.mouse != input.mouse_prev_left {
-                drag_tail(events, armature, &temp_arm, id, mouse_pos, true);
-            }
-        } else if input.left_pressed && !camera.on_ui && !renderer.on_point && can_extrude(edit_mode) {
-            events.extrude_bone(mouse_pos);
         }
         return;
     }
@@ -2978,12 +2963,6 @@ fn tail_handle_bone<'a>(
     }
     let id = armature.sel_bone(selections)?.id;
     temp_arm.bones.iter().find(|b| b.id == id && b.length > 0. && b.bind_owner.is_none())
-}
-
-/// Extrude makes bones in the setup pose only: lengths aren't animated, and a pose
-/// would be baked into the new bone's place.
-pub fn can_extrude(edit_mode: &EditMode) -> bool {
-    !edit_mode.anim_open && !edit_mode.pose_mode
 }
 
 /// Drag a bone's tail to `mouse`: changes its length along its axis, so neither the bone

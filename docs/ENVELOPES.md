@@ -188,10 +188,9 @@ animatable (as in DragonBones and Spine).
   its tail. Dragging it changes the length only, projected onto the bone's axis,
   so the bone and its art don't turn. Ctrl+drag also aims the bone, which turns
   its art, as rotating it does today.
-- **Extrude tool** (B): press on the canvas and drag to add a child of the
-  selected bone at its tail (`Events::ExtrudeBone`); the drag aims the new bone
-  and sets its length, as Ctrl+dragging its tail would. It becomes the selection,
-  so the next drag continues the chain. Setup pose only.
+- **Extrude** (B, a toolbar action; `Events::ExtrudeBone`): adds a child of the
+  selected bone on its tail, or just off a point bone's origin so the two
+  points don't stack, and selects it with the Move tool out.
 - **Bone panel:** a Length input under Rotation, and *Length to child*, which
   sets the length to the distance to the bone's single child (or its first child).
 - **New bones** start at length 0. *Length to child* is quick to apply.

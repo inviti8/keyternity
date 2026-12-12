@@ -880,7 +880,7 @@ fn keyboard(ui: &mut egui::Ui, shared_ui: &mut crate::Ui) {
         key!("insert_keyframe_all",  keys.insert_keyframe_all,  true);
         key!("delete_keyframe",      keys.delete_keyframe,      true);
         key!("tool_pen",             keys.tool_pen,             true);
-        key!("tool_extrude",         keys.tool_extrude,         true);
+        key!("extrude_bone",         keys.extrude_bone,         true);
         key!("fit_view",             keys.fit_view,             true);
         ui.add_space(10.);
         ui.heading(shared_ui.loc("settings_modal.keyboard.sections.keyframe_editor"));

@@ -1205,37 +1205,33 @@ pub fn simple_event(
             ui.prev_selected_bone_idx = idx;
         }
         Events::ExtrudeBone => {
-            let mut cursor = str_value.split('|').filter_map(|p| p.parse::<f32>().ok());
-            let cursor = Vec2::new(cursor.next().unwrap_or(0.), cursor.next().unwrap_or(0.));
             let parent = armature.sel_bone(&selections).map(|b| (b.id, b.length, b.name.clone()));
             // `new_bone` adds a sibling after the bone's children, where its last child goes
             let (_, idx) = armature.new_bone(parent.as_ref().map_or(-1, |p| p.0));
             let name = extruded_name(&armature.bones, parent.as_ref().map(|p| p.2.as_str()));
+            // clear of its parent's point on the canvas: one point between the two
+            let gap = config.center_point_radius * camera.zoom * 3.;
             let bone = &mut armature.bones[idx];
             bone.name = name;
             match parent {
-                // a child at local (length, 0) sits on its parent's tail
+                // along the parent's axis: on its tail, or just off a point bone's origin
                 Some((id, length, _)) => {
+                    let world = renderer.temp_bones.iter().find(|b| b.id == id);
+                    let scale = world.map_or(1., |b| b.scale.x.abs()).max(1e-6);
                     bone.parent_id = id;
-                    bone.pos = Vec2::new(length, 0.);
+                    bone.pos = Vec2::new(if length > 0. { length } else { gap / scale }, 0.);
                 }
-                None => bone.pos = cursor,
+                // no bone selected: a root in the middle of the view
+                None => bone.pos = camera.pos,
             }
             let id = bone.id;
             for p in armature.get_all_parents(false, id) {
                 armature.bones.iter_mut().find(|b| b.id == p.id).unwrap().folded = false;
             }
 
-            // the new bone is the selection, so the next press continues the chain
-            selections.bone_idx = idx;
-            selections.bone_ids = vec![id];
-            selections.bind = -1;
-            selections.vert_ids = vec![];
-            ui.last_selected = "bone".to_string();
-            ui.selected_bone_first_time = true;
-            edit_mode.sel_time = 0.;
-            renderer.extrude_drag = Some(id);
-            *ui.saving.lock().unwrap() = Saving::Autosaving;
+            // selected with Move out, so the next drag places it
+            select_bone(selections, ui, armature, edit_mode, &InputStates::default(), idx, true);
+            set_transform_tool(edit_mode, EditModes::Move);
         }
         Events::SetBoneTexture => {
             let frame = selections.anim_frame;
