@@ -79,9 +79,9 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Inno Setup
+      - name: WiX
         if: matrix.name == 'windows'
-        run: choco install innosetup -y --no-progress
+        run: dotnet tool install --global wix --version 5.0.2
 
       - name: Build (Windows)
         if: matrix.name == 'windows'
@@ -90,7 +90,7 @@ jobs:
         run: |
           python release.py -nd --version "$VERSION"
           mkdir -p ../dist-release
-          mv Output/Keyternity_Install.exe "../dist-release/Keyternity-$TAG-windows-setup.exe"
+          mv Output/Keyternity.msi "../dist-release/Keyternity-$TAG-windows.msi"
           mv keyternity_windows.zip "../dist-release/Keyternity-$TAG-windows.zip"
 
       - name: Build (macOS)

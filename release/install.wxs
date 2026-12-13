@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Windows installer (MSI), built with WiX 5 by release.py:
+
+    wix build -arch x64 -d Version=<version> -o Output\Keyternity.msi install.wxs
+
+  An MSI is a database that Windows Installer runs: there is no installer program and no
+  install script. Keep it that way (no custom actions): the earlier Inno Setup .exe was
+  quarantined by Microsoft Defender as a machine-learning false positive.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!-- UpgradeCode identifies Keyternity across versions. Never change it. -->
+  <Package Name="Keyternity" Manufacturer="HEAVYMETA" Version="$(Version)"
+           UpgradeCode="F5A9026B-1B43-4BF1-BCA0-511B9A19BECA" Scope="perMachine">
+    <SummaryInformation Description="Keyternity $(Version) installer" />
+
+    <!-- a newer version replaces the installed one; an older one refuses to install -->
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Keyternity is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="AppIcon" SourceFile="..\assets\icon.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/inviti8/keyternity" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/inviti8/keyternity" />
+
+    <StandardDirectory Id="ProgramFiles6432Folder">
+      <Directory Id="INSTALLFOLDER" Name="Keyternity" />
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="Keyternity">
+      <ComponentGroupRef Id="App" />
+      <ComponentRef Id="StartMenuShortcut" />
+    </Feature>
+
+    <!-- everything release.py collected: the app, assets, samples and docs -->
+    <ComponentGroup Id="App" Directory="INSTALLFOLDER">
+      <Files Include="keyternity_windows\**" />
+    </ComponentGroup>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StartMenuShortcut">
+        <Shortcut Id="AppShortcut" Name="Keyternity" Target="[INSTALLFOLDER]Keyternity.exe"
+                  WorkingDirectory="INSTALLFOLDER" Icon="AppIcon" />
+        <RegistryValue Root="HKCU" Key="Software\HEAVYMETA\Keyternity" Name="StartMenuShortcut"
+                       Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+  </Package>
+</Wix>

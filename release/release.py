@@ -10,7 +10,6 @@
 import subprocess
 import os
 import sys
-import glob
 import platform
 import plistlib
 import shutil
@@ -112,17 +111,15 @@ shutil.copytree("../samples",     f"./{dirname}/samples")
 
 # Platform-specific distribution
 
-def find_iscc():
-    """Inno Setup's compiler: on PATH, or in its default install folders."""
-    found = shutil.which("ISCC.exe") or shutil.which("iscc")
+def find_wix():
+    """The WiX toolset: on PATH, or where `dotnet tool install --global wix` puts it."""
+    found = shutil.which("wix")
     if found:
         return found
-    roots = [os.environ.get("ProgramFiles(x86)", ""), os.environ.get("ProgramFiles", "")]
-    for root in roots:
-        matches = sorted(glob.glob(os.path.join(root, "Inno Setup *", "ISCC.exe")))
-        if matches:
-            return matches[-1]
-    sys.exit(f"{RED}>>> Inno Setup (ISCC.exe) not found{RESET}")
+    tool = os.path.join(os.path.expanduser("~"), ".dotnet", "tools", "wix.exe")
+    if os.path.exists(tool):
+        return tool
+    sys.exit(f"{RED}>>> WiX not found. Install it with: dotnet tool install --global wix --version 5.0.2{RESET}")
 
 
 def darwin():
@@ -159,8 +156,9 @@ match platform.system():
         shutil.copy(f"../target/{path}/Keyternity.pdb", f"./{dirname}")
         shutil.make_archive(dirname, 'zip', ".", dirname)
 
-        # create installer (Inno Setup)
-        run(f'"{find_iscc()}" /DMyAppVersion={version} install.iss')
+        # create installer (MSI, see install.wxs)
+        os.makedirs("Output", exist_ok=True)
+        run(f'"{find_wix()}" build -arch x64 -d Version={version} -o Output/Keyternity.msi install.wxs')
     case "Darwin":
         darwin()
     case "Linux":

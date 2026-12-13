@@ -2,7 +2,8 @@
 //!
 //! Opt-in, needs the network (~108 MB): `cargo test --test ffmpeg_download -- --ignored`.
 //! Run it after changing the pinned build. It downloads, verifies the SHA-256 and writes
-//! `ffmpeg.exe` next to the test binary, exactly as the app's "Download ffmpeg" button does.
+//! `ffmpeg.exe` to the user's data folder, exactly as the app's "Download ffmpeg" button does,
+//! then removes it again.
 
 #[cfg(target_os = "windows")]
 #[test]
@@ -12,7 +13,7 @@ fn pinned_ffmpeg_downloads_and_verifies() {
 
     keyternity_lib::export_modal::fetch_ffmpeg().unwrap();
 
-    let exe = keyternity_lib::utils::bin_path().join("ffmpeg.exe");
+    let exe = keyternity_lib::utils::ffmpeg_exe();
     let hash: String = Sha256::digest(std::fs::read(&exe).unwrap())
         .iter()
         .map(|b| format!("{b:02x}"))

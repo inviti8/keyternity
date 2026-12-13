@@ -6,8 +6,7 @@ checked by SHA-256 before use.
 
 | platform | where FFmpeg comes from | verified by |
 |---|---|---|
-| Windows (installer) | Optional installer task "Download FFmpeg for video export" (on by default). Downloads gyan.dev's essentials build (`.7z`, ~33 MB) and installs `ffmpeg.exe` next to the app | Inno Setup's download check (`release/install.iss`) |
-| Windows (portable / any) | Export › Video › **Download ffmpeg** fetches the same build (`.zip`, ~108 MB) and writes `ffmpeg.exe` next to the app. "Use system ffmpeg" uses the one in `PATH` instead | `src/export_modal.rs` (`fetch_ffmpeg`) |
+| Windows | Export › Video › **Download ffmpeg** fetches gyan.dev's essentials build (`.zip`, ~108 MB) and writes `ffmpeg.exe` to the user's data folder (`%APPDATA%\keyternity\keyternity\data\ffmpeg`, `utils::ffmpeg_exe`), which an installed app can write to. "Use system ffmpeg" uses the one in `PATH` instead. The installer doesn't download anything | `src/export_modal.rs` (`fetch_ffmpeg`) |
 | Linux | The system's ffmpeg, from the package manager | n/a |
 | macOS | The system's ffmpeg, e.g. `brew install ffmpeg`. Homebrew and MacPorts locations are checked, because apps opened from Finder don't get the shell's `PATH` (`utils::system_ffmpeg`) | n/a |
 | Web | Official ffmpeg.wasm from npm (`@ffmpeg/ffmpeg`, `@ffmpeg/core`) via jsDelivr, fetched by `web_build.py` into `dist/ffmpeg-wasm/` (cached in `target/ffmpeg-wasm/`) | `web_build.py` |
@@ -23,9 +22,8 @@ which keeps old versions available, so pinned URLs stay valid.
 
 | asset | SHA-256 | used by |
 |---|---|---|
-| `ffmpeg-2026-02-09-git-9bfa1635ae-essentials_build.7z` | `e3c8fca4c28011b46e7ff8e215c034c1d7000a6726d055c98d4d3f9c4d0e4ff9` | installer |
 | `ffmpeg-2026-02-09-git-9bfa1635ae-essentials_build.zip` | `170c57f56e116416ff09494f77bcee6cb4d6be34cc9c1170cbaa923b296616bf` | in-app download |
-| `bin/ffmpeg.exe` inside either | `7f1ee3c1abf1d6b18e62d0006002ed26204e68f850429ae633e4dd530eaa1014` | reference |
+| `bin/ffmpeg.exe` inside it | `7f1ee3c1abf1d6b18e62d0006002ed26204e68f850429ae633e4dd530eaa1014` | reference |
 
 ### Web: ffmpeg.wasm
 
@@ -42,10 +40,8 @@ which keeps old versions available, so pinned URLs stay valid.
 1. Pick a release at [GyanD/codexffmpeg](https://github.com/GyanD/codexffmpeg/releases).
    Each asset's SHA-256 is shown on the release page, and by
    `gh release view <tag> --repo GyanD/codexffmpeg --json assets`.
-2. Update the URL and hash of the essentials `.7z` in `release/install.iss`. Also
-   update the folder name (`FFmpegBuild`).
-3. Update the URL, hash and size of the essentials `.zip` in `src/export_modal.rs`.
-4. Update the table above.
+2. Update the URL, hash and size of the essentials `.zip` in `src/export_modal.rs`.
+3. Update the table above.
 
 **Web:** bump the versions in `web_build.py`, take the new hashes from the npm
 packages (e.g. `curl -sL <jsdelivr url> | sha256sum`), and update the table above.

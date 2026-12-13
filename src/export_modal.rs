@@ -952,7 +952,7 @@ pub fn video_export(
 
 /// Official FFmpeg build for Windows: gyan.dev's "essentials" build, from its GitHub release
 /// archive. Pinned, and checked by SHA-256 before anything is written. To update, change these
-/// together (see docs/FFMPEG.md); the installer pins the same build.
+/// together (see docs/FFMPEG.md).
 #[cfg(target_os = "windows")]
 const FFMPEG_ZIP_URL: &str = "https://github.com/GyanD/codexffmpeg/releases/download/2026-02-09-git-9bfa1635ae/ffmpeg-2026-02-09-git-9bfa1635ae-essentials_build.zip";
 #[cfg(target_os = "windows")]
@@ -973,7 +973,7 @@ enum FfmpegDownload {
 static FFMPEG_DOWNLOAD: std::sync::Mutex<FfmpegDownload> =
     std::sync::Mutex::new(FfmpegDownload::Idle);
 
-/// Download the pinned FFmpeg build, verify it, and put `ffmpeg.exe` next to the app.
+/// Download the pinned FFmpeg build, verify it, and put it at `utils::ffmpeg_exe()`.
 #[cfg(target_os = "windows")]
 pub fn fetch_ffmpeg() -> Result<(), String> {
     use sha2::{Digest, Sha256};
@@ -1010,17 +1010,15 @@ pub fn fetch_ffmpeg() -> Result<(), String> {
         .read_to_end(&mut exe)
         .map_err(|e| format!("couldn't extract ffmpeg.exe: {e}"))?;
 
-    // write beside the app, then swap in, so a failed write never leaves a broken ffmpeg.exe
-    let dir = utils::bin_path();
-    let part = dir.join("ffmpeg.exe.part");
-    let written = std::fs::write(&part, &exe)
-        .and_then(|_| std::fs::rename(&part, dir.join("ffmpeg.exe")));
+    // write a .part file, then swap in, so a failed write never leaves a broken ffmpeg.exe
+    let target = utils::ffmpeg_exe();
+    let part = target.with_extension("exe.part");
+    let written = std::fs::create_dir_all(target.parent().unwrap())
+        .and_then(|_| std::fs::write(&part, &exe))
+        .and_then(|_| std::fs::rename(&part, &target));
     written.map_err(|e| {
         _ = std::fs::remove_file(&part);
-        format!(
-            "couldn't write to {} ({e}). If the app is installed, re-run the installer with the FFmpeg option, or use the system ffmpeg",
-            dir.display()
-        )
+        format!("couldn't write to {} ({e})", target.display())
     })
 }
 
@@ -1051,7 +1049,7 @@ pub fn download_ffmpeg_button(ui: &mut egui::Ui) {
 
     ui.add_space(2.5);
 
-    let installed = std::fs::exists(utils::bin_path().join("ffmpeg.exe")).unwrap_or(false);
+    let installed = std::fs::exists(utils::ffmpeg_exe()).unwrap_or(false);
     let str = match state {
         FfmpegDownload::Running => {
             format!("Downloading the official FFmpeg build (about {FFMPEG_ZIP_MB} MB)...")

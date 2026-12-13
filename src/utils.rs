@@ -1309,6 +1309,16 @@ pub fn system_ffmpeg() -> String {
     "ffmpeg".to_string()
 }
 
+/// Where the app's own FFmpeg (Export > Video > Download ffmpeg) is kept on Windows. It's in
+/// the user's data folder, since an installed app can't write to Program Files.
+pub fn ffmpeg_exe() -> std::path::PathBuf {
+    directories_next::ProjectDirs::from("com", "keyternity", "keyternity")
+        .map(|d| d.data_dir().to_path_buf())
+        .unwrap_or_else(std::env::temp_dir)
+        .join("ffmpeg")
+        .join("ffmpeg.exe")
+}
+
 pub fn bin_path() -> std::path::PathBuf {
     let exe_path = std::env::current_exe().unwrap();
     let exe_dir = exe_path.parent().unwrap();

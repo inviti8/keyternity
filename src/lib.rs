@@ -1539,7 +1539,7 @@ impl BackendRenderer {
         let ffmpeg_bin = if shared_ui.use_system_ffmpeg || cfg!(not(target_os = "windows")) {
             utils::system_ffmpeg()
         } else {
-            utils::bin_path().join("ffmpeg.exe").to_str().unwrap().to_string()
+            utils::ffmpeg_exe().to_str().unwrap().to_string()
         };
 
         let bufs = utils::encode_sequence(armature, shared_ui, self);

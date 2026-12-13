@@ -207,8 +207,8 @@ DragonBones for game engines. Older files lose their IK.
   their parent instead of a full bone, keeping the rig visually separate from the
   art. The attachment color is configurable
 - **Verified FFmpeg** — video export uses FFmpeg from its official publishers
-  only, pinned and checked by SHA-256. The Windows installer downloads the
-  official gyan.dev build; Linux and macOS use the system's ffmpeg. The repo
+  only, pinned and checked by SHA-256. On Windows the app downloads the
+  official gyan.dev build on request; Linux and macOS use the system's ffmpeg. The repo
   carries no third-party binaries ([details](docs/FFMPEG.md))
 - **Mesh display** — mesh edges draw as thin dotted lines with a faint dark
   outline (Settings › Rendering: dotted, dashed or solid, and width), and stay
@@ -294,7 +294,7 @@ Notable arguments:
 ### Native desktop release
 
 `release/release.py` builds a distribution for the platform it runs on: a zip
-and an installer (Inno Setup) on Windows, `Keyternity.app` and a `.dmg` on
+and an MSI installer (WiX 5, `release/install.wxs`) on Windows, `Keyternity.app` and a `.dmg` on
 macOS, a zip on Linux. Run it from the `release` folder; `-nd` skips building
 SkelForm's user and dev docs.
 

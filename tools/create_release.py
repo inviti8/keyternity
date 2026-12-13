@@ -29,7 +29,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CARGO_TOML = ROOT / "Cargo.toml"
 CARGO_LOCK = ROOT / "Cargo.lock"
-INSTALL_ISS = ROOT / "release" / "install.iss"
 PACKAGE = "Keyternity"
 
 
@@ -65,7 +64,6 @@ def replace_once(path: Path, pattern: str, repl: str) -> None:
 def write_version(version: str) -> None:
     replace_once(CARGO_TOML, r'^version = "[^"]+"', f'version = "{version}"')
     replace_once(CARGO_LOCK, rf'(name = "{PACKAGE}"\r?\nversion = )"[^"]+"', rf'\g<1>"{version}"')
-    replace_once(INSTALL_ISS, r'(#define MyAppVersion )"[^"]+"', rf'\g<1>"{version}"')
 
 
 def main() -> None:
@@ -98,7 +96,7 @@ def main() -> None:
 
     if args.bump:
         write_version(version)
-        git("add", str(CARGO_TOML), str(CARGO_LOCK), str(INSTALL_ISS))
+        git("add", str(CARGO_TOML), str(CARGO_LOCK))
         git("commit", "-m", f"Version {version}")
         git("push", args.remote, branch, capture=False)
 

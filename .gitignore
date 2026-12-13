@@ -21,3 +21,6 @@ textures.png
 # local secrets (API keys)
 .env
 .env.*
+
+# Windows installer build output
+/release/Output

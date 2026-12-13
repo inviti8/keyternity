@@ -18,7 +18,13 @@ release script, use `--debug` flag to speed up compilation.
 Outputs:
 
 - `skelform_windows.zip` (portable)
-- `SkelForm Install.exe` - installer compiled from `install.iss` (Inno Setup 7)
+- `Output/Keyternity.msi` - installer built from `install.wxs` with WiX 5
+  (`dotnet tool install --global wix --version 5.0.2`)
+
+The installer is an MSI on purpose. The earlier Inno Setup `.exe` was quarantined by
+Microsoft Defender as a machine-learning false positive (`Trojan:Script/Conteban.A!ml`);
+an MSI has no installer program or install script to flag. Don't add custom actions.
+It is unsigned, so SmartScreen still shows "unknown publisher".
 
 ### Mac
 
