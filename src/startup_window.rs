@@ -6,6 +6,10 @@ use crate::*;
 
 const SKEL_SKF: &str = "_skellington.skf";
 const SKELA_SKF: &str = "_skellina.skf";
+#[cfg(not(target_arch = "wasm32"))]
+const ALICE_SKF: &str = "alice.skf";
+#[cfg(not(target_arch = "wasm32"))]
+const PIG_SKF: &str = "pig.skf";
 #[cfg(target_arch = "wasm32")]
 const LANG_BASE: &str = "https://github.com/inviti8/keyternity/tree/main/assets/i18n/";
 
@@ -139,6 +143,8 @@ fn left(
 
                 add_thumb_tex!("skellington_icon.png", "../assets/skellington_icon.png");
                 add_thumb_tex!("skellina_icon.png", "../assets/skellina_icon.png");
+                add_thumb_tex!("alice_icon.png", "../assets/alice_icon.png");
+                add_thumb_tex!("pig_icon.png", "../assets/pig_icon.png");
 
                 let key = "skellington_icon.png";
                 let sample = utils::bin_path().join("samples").join(SKEL_SKF);
@@ -150,6 +156,16 @@ fn left(
                 let sample = utils::bin_path().join("samples").join(SKELA_SKF);
                 let desc = shared_ui.loc("startup.skellina_sample_desc");
                 sample_button!(key, "Skellina", sample, desc);
+
+                let key = "alice_icon.png";
+                let sample = utils::bin_path().join("samples").join(ALICE_SKF);
+                let desc = shared_ui.loc("startup.alice_sample_desc");
+                sample_button!(key, "Alice", sample, desc);
+
+                let key = "pig_icon.png";
+                let sample = utils::bin_path().join("samples").join(PIG_SKF);
+                let desc = shared_ui.loc("startup.pig_sample_desc");
+                sample_button!(key, "Pig", sample, desc);
             }
         }
     });
@@ -798,6 +814,6 @@ fn open_link(item: &StartupResourceItem, url_type: &StartupItemType) {
         #[cfg(target_arch = "wasm32")]
         crate::openLink(item.url.clone());
     } else {
-        utils::open_docs(*url_type == StartupItemType::DevDocs, &item.url);
+        utils::open_docs(&item.url);
     }
 }

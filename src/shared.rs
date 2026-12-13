@@ -611,7 +611,6 @@ pub struct Ui {
 
     pub selected_path: String,
 
-    pub local_doc_url: String,
 
     pub mobile: bool,
     pub thumb_ui_tex: std::collections::HashMap<String, egui::TextureHandle>,
@@ -2862,7 +2861,6 @@ pub struct StartupResourceItem {
 pub enum StartupItemType {
     #[default]
     Custom,
-    DevDocs,
     UserDocs,
 }
 

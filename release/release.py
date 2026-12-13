@@ -1,8 +1,7 @@
 # Script for building a complete release distribution.
 #
-# The full distribution requires, but is not limited to:
-# - main binary (release version)
-# - user documentation (built/distributed, not source)
+# The distribution is the release binary with the assets and samples folders.
+# The user documentation is a website (../site), not part of the download.
 #
 # Run from this folder. CI runs it from .github/workflows/release.yml with
 # --version set from the pushed tag; see the README's "Releasing" section.
@@ -25,7 +24,6 @@ parser = argparse.ArgumentParser(prog="Keyternity Release Builder", description=
 parser.add_argument("-v", "--verbose", action="store_true", help="Print output of everything")
 parser.add_argument("-dmg", "--dmg", action="store_true", help="Attempt to create Mac dmg (requires create-dmg)")
 parser.add_argument("-d", "--debug", action="store_true", help="Create debug build")
-parser.add_argument("-nd", "--nodocs", action="store_true", help="Skip user docs & dev docs")
 parser.add_argument("-up", "--ubuntudeps", action="store_true", help="Install glib2, gtk3 and ALSA (audio) for Ubuntu (used for CI/CD)")
 parser.add_argument("--version", help="Version stamped into the installer and Mac bundle (default: Cargo.toml's)")
 args = parser.parse_args()
@@ -52,19 +50,6 @@ def cargo_version():
 
 version = args.version or cargo_version()
 print(f">>> Building Keyternity {version}")
-
-if not args.nodocs:
-    shutil.rmtree("skelform_dev_docs", ignore_errors=True)
-    shutil.rmtree("skelform_user_docs", ignore_errors=True)
-    shutil.rmtree("user_docs", ignore_errors=True)
-    shutil.rmtree("dev_docs", ignore_errors=True)
-    run("cargo install mdbook@0.5.1")
-    run("git clone https://github.com/Retropaint/skelform_dev_docs")
-    run("git clone https://github.com/Retropaint/skelform_user_docs")
-    run("mdbook build skelform_dev_docs")
-    run("mdbook build skelform_user_docs")
-    shutil.copytree("skelform_dev_docs/book", "./dev-docs", dirs_exist_ok = True)
-    shutil.copytree("skelform_user_docs/book", "./user-docs", dirs_exist_ok = True)
 
 # Require create-dmg on mac
 if platform.system() == "Darwin" and args.dmg:
@@ -103,9 +88,6 @@ if args.ubuntudeps:
 # yapf: disable
 run            (f"cargo build {mode}")
 shutil.copy    (f"../target/{path}/Keyternity{binExt}", f"./{dirname}")
-if not args.nodocs:
-    shutil.copytree("./user-docs", f"./{dirname}/user-docs")
-    shutil.copytree("./dev-docs",  f"./{dirname}/dev-docs")
 shutil.copytree("../assets",      f"./{dirname}/assets")
 shutil.copytree("../samples",     f"./{dirname}/samples")
 

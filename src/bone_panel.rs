@@ -375,7 +375,6 @@ pub fn draw(
         ui.add_space(10.);
         //let mut cache = egui_commonmark::CommonMarkCache::default();
         //let loc = shared_ui.loc("bone_panel.bone_empty").to_string();
-        //let str = utils::markdown(loc, shared_ui.local_doc_url.to_string());
         //egui_commonmark::CommonMarkViewer::new().show(ui, &mut cache, &str);
     }
 

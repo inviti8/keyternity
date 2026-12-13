@@ -295,8 +295,7 @@ Notable arguments:
 
 `release/release.py` builds a distribution for the platform it runs on: a zip
 and an MSI installer (WiX 5, `release/install.wxs`) on Windows, `Keyternity.app` and a `.dmg` on
-macOS, a zip on Linux. Run it from the `release` folder; `-nd` skips building
-SkelForm's user and dev docs.
+macOS, a zip on Linux. Run it from the `release` folder.
 
 ### Releasing
 
@@ -343,12 +342,13 @@ Builds run three jobs at a time (`.cargo/config.toml`) to stay within memory.
 
 ## Documentation
 
-- Keyternity's additions: the `docs` folder
+- User guide: [keyternity.heavymeta.art](https://keyternity.heavymeta.art), a
+  VitePress site built from the `site` folder (`npm install`, then `npm run dev`
+  there) and deployed by `.github/workflows/docs.yml`. The app links to its pages
+  by path (`DOCS_URL` in `src/lib.rs`)
+- Design notes for Keyternity's additions: the `docs` folder
 - Code: `cargo doc --no-deps --open`
-- Editor and runtime usage: SkelForm's
-  [user documentation](https://skelform.org/user-docs) and
-  [dev documentation](https://skelform.org/dev-docs) still apply to everything
-  inherited
+- Support: support@heavymeta.art
 
 ## Contribution
 

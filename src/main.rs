@@ -172,11 +172,6 @@ fn init_shared(shared: &mut Shared) {
 
     #[cfg(not(target_arch = "wasm32"))]
     {
-        match std::fs::exists(utils::bin_path().join("dev-docs")) {
-            Ok(_) => shared.ui.local_doc_url = utils::bin_path().to_str().unwrap().to_string(),
-            _ => {}
-        }
-
         // import config files
         if let Ok(data) = serde_json::from_str(&utils::config_str()) {
             shared.config = data;

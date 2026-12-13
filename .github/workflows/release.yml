@@ -88,7 +88,7 @@ jobs:
         shell: bash
         working-directory: release
         run: |
-          python release.py -nd --version "$VERSION"
+          python release.py --version "$VERSION"
           mkdir -p ../dist-release
           mv Output/Keyternity.msi "../dist-release/Keyternity-$TAG-windows.msi"
           mv keyternity_windows.zip "../dist-release/Keyternity-$TAG-windows.zip"
@@ -97,7 +97,7 @@ jobs:
         if: matrix.name == 'macos'
         working-directory: release
         run: |
-          python3 release.py -nd -dmg --version "$VERSION"
+          python3 release.py -dmg --version "$VERSION"
           mkdir -p ../dist-release
           arch=$(uname -m)
           mv Keyternity.dmg "../dist-release/Keyternity-$TAG-macos-$arch.dmg"
@@ -107,7 +107,7 @@ jobs:
         if: matrix.name == 'linux'
         working-directory: release
         run: |
-          python3 release.py -nd --ubuntudeps --version "$VERSION"
+          python3 release.py --ubuntudeps --version "$VERSION"
           mkdir -p ../dist-release
           mv keyternity_linux.zip "../dist-release/Keyternity-$TAG-linux-x86_64.zip"
 

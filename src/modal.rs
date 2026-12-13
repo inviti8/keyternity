@@ -88,7 +88,7 @@ pub fn polar_modal(
                 let psd_button = headline.contains("$psd_page");
                 let str = egui::RichText::new(shared_ui.loc("psd_help")).color(config.colors.link);
                 if psd_button && ui.clickable_label(str).clicked() {
-                    utils::open_docs(false, "psd.html");
+                    utils::open_docs("rigging/psd-import");
                 };
             });
 
@@ -189,7 +189,7 @@ pub fn modal(ctx: &egui::Context, shared_ui: &mut crate::Ui, config: &Config) {
             ui.add_space(5.);
             let str = egui::RichText::new("PSD Rigging").color(config.colors.link);
             if psd_button && ui.clickable_label(str).clicked() {
-                utils::open_docs(false, "psd.html");
+                utils::open_docs("rigging/psd-import");
             };
         },
         |ui| {
@@ -284,12 +284,34 @@ pub fn feedback_modal(
                     utils::open_link(&format!("{}/issues", crate::REPO_URL));
                 }
             });
+            ui.horizontal(|ui| {
+                ui.label("Need help? Email");
+                let col = config.colors.link;
+                let email = egui::RichText::new(crate::SUPPORT_EMAIL).color(col);
+                if ui.clickable_label(email).clicked() {
+                    utils::open_link(&format!("mailto:{}", crate::SUPPORT_EMAIL));
+                }
+            });
         },
         |ui| {
             if ui.skf_button("Cancel").clicked() {
                 shared_ui.feedback_modal = false;
                 cancelled = true;
             }
+            // opens the user's mail program with the text, addressed to support
+            ui.add_enabled_ui(shared_ui.lang_input != "", |ui| {
+                if !ui.skf_button("Email support").clicked() {
+                    return;
+                }
+                let url = format!(
+                    "mailto:{}?subject=Keyternity%20{}&body={}",
+                    crate::SUPPORT_EMAIL,
+                    env!("CARGO_PKG_VERSION"),
+                    utils::url_encode(&shared_ui.lang_input)
+                );
+                utils::open_link(&url);
+                shared_ui.feedback_modal = false;
+            });
             // opens a new GitHub issue pre-filled with the text; the user submits it there
             ui.add_enabled_ui(shared_ui.lang_input != "", |ui| {
                 if !ui.skf_button("Open as GitHub issue").clicked() {

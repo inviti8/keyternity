@@ -1253,32 +1253,9 @@ pub fn bone_meshes_edited(tex_size: Vec2, verts: &Vec<Vertex>) -> bool {
     !is_rect
 }
 
-pub fn open_docs(is_dev: bool, mut _path: &str) {
-    let docs_name = if is_dev { "dev-docs" } else { "user-docs" };
-    #[cfg(target_arch = "wasm32")]
-    openDocumentation(docs_name.to_string(), _path.to_string());
-    // open the local docs, or online if it can't be found on default path
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let path = bin_path().join(docs_name).join(_path);
-        let mut url = path.to_str().unwrap().to_string();
-
-        // use web URL, if local files don't exist
-        let web_url = "https://skelform.org/".to_string() + docs_name + "/" + &_path.to_string();
-        match fs::exists(&url) {
-            Err(_) => url = web_url,
-            Ok(exists) => {
-                if !exists {
-                    url = web_url
-                }
-            }
-        };
-
-        match open::that(url) {
-            Err(_) => println!("couldn't open"),
-            Ok(file) => file,
-        }
-    }
+/// Open a page of the user documentation site, by its path (empty for the home page).
+pub fn open_docs(path: &str) {
+    open_link(&format!("{}/{}", crate::DOCS_URL, path));
 }
 
 /// Percent-encode text for a URL query value.
@@ -1514,33 +1491,9 @@ pub fn process_screenshot_raw(
     rgba
 }
 
-pub fn markdown(mut str: String) -> String {
-    #[allow(unused_mut)]
-    let mut user_docs = "https://skelform.org/user-docs".to_string();
-    #[allow(unused_mut)]
-    let mut dev_docs = "https://skelform.org/dev-docs".to_string();
-
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        // open local docs if it exists, otherwise use web
-        let test = bin_path().join("user-docs").join("index.html");
-        match fs::exists(test) {
-            Ok(exists) => {
-                if exists {
-                    let user_docs_str = bin_path().join("user-docs").to_str().unwrap().to_string();
-                    user_docs = format!("file://{}", user_docs_str);
-                    let dev_docs_str = bin_path().join("dev-docs").to_str().unwrap().to_string();
-                    dev_docs = format!("file://{}", dev_docs_str);
-                }
-            }
-            _ => {}
-        };
-    }
-
-    str = str
-        .replace("user-docs", &user_docs)
-        .replace("dev-docs", &dev_docs);
-    str
+/// Markdown for display: `user-docs/<page>` links go to the documentation site.
+pub fn markdown(str: String) -> String {
+    str.replace("user-docs", crate::DOCS_URL)
 }
 
 // Simulate text being added to egui and truncate it to fit the max width

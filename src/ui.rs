@@ -1298,17 +1298,16 @@ fn top_panel(
 
             ui.menu_button(title!(&shared_ui.loc("top_bar.help.heading")), |ui| {
                 ui.set_width(90.);
-                //let str_user_docs = &shared.ui.loc("top_bar.help.user_docs");
                 let str_user_docs = &shared_ui.loc("top_bar.help.user_docs");
                 if top_bar_button(ui, str_user_docs, None, &mut offset, config, true, s_ui)
                     .clicked()
                 {
-                    utils::open_docs(true, "");
+                    utils::open_docs("");
                 }
-                let str_dev_docs = &shared_ui.loc("top_bar.help.dev_docs");
-                if top_bar_button(ui, str_dev_docs, None, &mut offset, config, true, s_ui).clicked()
+                let str_support = &shared_ui.loc("top_bar.help.support");
+                if top_bar_button(ui, str_support, None, &mut offset, config, true, s_ui).clicked()
                 {
-                    utils::open_docs(false, "");
+                    utils::open_docs("more/support");
                 }
                 #[cfg(not(target_arch = "wasm32"))]
                 {
@@ -3052,12 +3051,12 @@ pub fn empty_armature_starters(shared_ui: &mut crate::Ui, config: &Config, ui: &
     let str_user_docs = shared_ui.loc("startup.resources.user_docs");
     let str = egui::RichText::new(str_user_docs).color(config.colors.link);
     if ui.clickable_label(str).clicked() {
-        utils::open_docs(false, "index.html");
+        utils::open_docs("");
     }
     ui.add_space(5.);
     let str_guide = shared_ui.loc("startup.resources.starter_guide");
     let str = egui::RichText::new(str_guide).color(config.colors.link);
     if ui.clickable_label(str).clicked() {
-        utils::open_docs(false, "starter-guide/main.html");
+        utils::open_docs("guide/starter-guide");
     }
 }

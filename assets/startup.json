@@ -3,12 +3,17 @@
     {
       "code": "user_docs",
       "url_type": "UserDocs",
-      "url": "introduction.html"
+      "url": ""
     },
     {
-      "code": "dev_docs",
-      "url_type": "DevDocs",
-      "url": ""
+      "code": "starter_guide",
+      "url_type": "UserDocs",
+      "url": "guide/starter-guide"
+    },
+    {
+      "code": "support",
+      "url_type": "UserDocs",
+      "url": "more/support"
     },
     {
       "code": "main_site",

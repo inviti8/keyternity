@@ -53,6 +53,11 @@ use winit::{
 
 /// Keyternity's repository (releases, issues, translations).
 pub const REPO_URL: &str = "https://github.com/inviti8/keyternity";
+/// The user documentation site (the `site` folder). Pages are linked by path, e.g.
+/// `utils::open_docs("guide/starter-guide")`.
+pub const DOCS_URL: &str = "https://keyternity.heavymeta.art";
+/// Where users are sent for help (the Feedback window and the crash notice in en.json).
+pub const SUPPORT_EMAIL: &str = "support@heavymeta.art";
 
 pub mod agent;
 pub mod armature_window;
@@ -134,7 +139,6 @@ extern "C" {
     pub fn removeFile();
     pub fn loaded();
     pub fn focusEditInput();
-    pub fn openDocumentation(docs_name: String, path: String);
     pub fn updateUiSlider();
     pub fn downloadSample(filename: String);
     pub fn openLink(url: String);
