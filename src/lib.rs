@@ -1149,7 +1149,7 @@ impl BackendRenderer {
             renderer.ik_gizmo_buffer.init(&self.gpu.device, max);
             renderer.ik_link_buffer.init(&self.gpu.device, max);
             renderer.ring_buffer.init(&self.gpu.device, 100);
-            renderer.selected_ring_buffer.init(&self.gpu.device, 100);
+            renderer.selected_ring_buffer.init(&self.gpu.device, 4096);
             renderer.rect_buffer.init(&self.gpu.device, max);
         }
         let bytes = include_bytes!("../assets/flow-kite.png");

@@ -23,6 +23,7 @@ mod extrude;
 mod face;
 mod face_gen;
 mod face_panel_frames;
+mod gizmo;
 mod ffmpeg_download;
 mod ik;
 mod ik_space;

@@ -77,6 +77,11 @@ DragonBones for game engines. Older files lose their IK.
   adds a child of the selected bone just off its point (on its tail, if it has
   a length), selected with the Move tool out: drag it into place, then extrude
   again to continue the chain
+- **Transform gizmo** — the selected bone carries one gizmo for every transform:
+  drag its point to move it, an arrow to move along X or Y only, the ring to
+  rotate, or a box to scale along one of the bone's own axes (Shift: both).
+  The handle you press owns the whole drag, and only the handles take the
+  cursor, so anything else on the canvas stays clickable
 - **Bind to Skeleton** — one click skins a mesh, as with Blender's automatic
   weights or Max's Skin modifier: Bind Pose is turned on, every skeleton bone in
   reach gets a bind, and every vertex is weighted from the bones' **envelopes**

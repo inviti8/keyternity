@@ -273,7 +273,6 @@ fn editing(ui: &mut egui::Ui, shared_ui: &mut crate::Ui, config: &crate::Config)
                 default!(config, rot_snap_step);
                 default!(config, transform_rot_radius);
                 default!(config, center_point_radius);
-                default!(config, transform_scale_radius);
                 default!(config, bone_translucency);
             }
         });
@@ -322,15 +321,6 @@ fn editing(ui: &mut egui::Ui, shared_ui: &mut crate::Ui, config: &crate::Config)
         ui,
         config,
         false,
-    );
-
-    shared_ui.updated_config.transform_scale_radius = basic_input(
-        "settings_modal.editing.transform_rings.transform_scale_radius",
-        shared_ui.updated_config.transform_scale_radius,
-        shared_ui,
-        ui,
-        config,
-        true,
     );
 }
 

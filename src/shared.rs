@@ -963,7 +963,6 @@ pub struct Config {
     pub pixel_magnification: i32,
     pub center_point_radius: f32,
     pub transform_rot_radius: f32,
-    pub transform_scale_radius: f32,
     pub rot_snap_step: f32,
     pub bone_translucency: f32,
     /// Draw textured bones as attachments (small dot + line to parent) instead of full bones
@@ -1046,7 +1045,6 @@ impl Default for Config {
             pixel_magnification: 1,
             center_point_radius: 0.015,
             transform_rot_radius: 0.08,
-            transform_scale_radius: 0.16,
             rot_snap_step: 22.5,
             bone_translucency: 0.25,
             attachment_display: false,
@@ -2692,6 +2690,32 @@ pub enum EditModes {
     Other,
 }
 
+/// A handle of the transform gizmo on the selected bone (`renderer::gizmo`). The one
+/// pressed is the whole drag's: a drag never changes what it edits.
+#[derive(PartialEq, Clone, Copy, Debug)]
+pub enum GizmoHandle {
+    /// the bone's point: move freely
+    Move,
+    /// the arrows: move along one canvas axis
+    MoveX,
+    MoveY,
+    /// the ring
+    Rotate,
+    /// the boxes: scale along one of the bone's own axes
+    ScaleX,
+    ScaleY,
+}
+
+impl GizmoHandle {
+    pub fn mode(&self) -> EditModes {
+        match self {
+            GizmoHandle::Move | GizmoHandle::MoveX | GizmoHandle::MoveY => EditModes::Move,
+            GizmoHandle::Rotate => EditModes::Rotate,
+            GizmoHandle::ScaleX | GizmoHandle::ScaleY => EditModes::Scale,
+        }
+    }
+}
+
 /// The canvas toolbar's active tool (docs/TOPOLOGY_TOOLS.md §2.3). Move, Rotate and
 /// Scale are all `Transform`; which one is `EditMode.current`.
 #[derive(Default, PartialEq, Clone, Copy, Debug, FromRepr)]
@@ -2990,6 +3014,9 @@ pub struct Renderer {
     /// the selected bone's tail handle is under the cursor / being dragged
     pub tail_hovered: bool,
     pub dragging_tail: bool,
+    /// the transform gizmo's handle under the cursor, and the one being dragged
+    pub gizmo_hover: Option<GizmoHandle>,
+    pub gizmo_drag: Option<GizmoHandle>,
     pub clicked_vert_id: i32,
     pub is_hovering_bone: bool,
     pub mobile: bool,

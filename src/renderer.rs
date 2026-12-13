@@ -570,16 +570,21 @@ pub fn render(
         armature.sel_bone(&sel).map_or((false, false), |bone| ik::locks(&armature.bones, bone.id));
     let has_ik = ik_rot_lock;
 
-    // show transform rings when editing a bone
-    let ring_enabled = config.transform_rot_radius > 0. && config.transform_scale_radius > 0.;
-    let idle_mouse = !input.left_down && !input.left_clicked || camera.on_ui;
+    // the transform gizmo on the only selected bone; the handle pressed is the drag's
+    if !input.left_down {
+        renderer.gizmo_drag = None;
+    }
     let selected = armature.sel_bone(&sel) != None && selections.bone_ids.len() == 1;
-    let ring_tool = !matches!(edit_mode.tool, Tool::Envelope | Tool::PaintWeights);
-    if !edit_mode.editing_mesh && !has_ik && idle_mouse && selected && ring_enabled && ring_tool {
+    let gizmo_tool = !matches!(edit_mode.tool, Tool::Envelope | Tool::PaintWeights);
+    if !edit_mode.editing_mesh && !has_ik && selected && config.transform_rot_radius > 0. && gizmo_tool {
         #[rustfmt::skip]
-        transform_ring(config, camera, armature, &mut temp_arm, render_pass, renderer, events, edit_mode, &sel, queue, &mouse_pos);
-    } else if edit_mode.temporary != None {
-        events.set_temporary_edit_mode(3);
+        gizmo(config, camera, input, armature, &temp_arm, render_pass, renderer, events, edit_mode, &sel, queue, &mouse_pos);
+    } else {
+        renderer.gizmo_hover = None;
+        renderer.gizmo_drag = None;
+        if edit_mode.temporary != None && !input.left_down {
+            events.set_temporary_edit_mode(3);
+        }
     }
 
     // if no SelectBone events have been called, unselect current if mouse is pressed
@@ -591,6 +596,7 @@ pub fn render(
         && !renderer.mobile
         && !renderer.tail_hovered
         && !renderer.dragging_tail
+        && renderer.gizmo_hover.is_none()
         && renderer.envelope_hovered.is_none()
         && renderer.envelope_drag.is_none()
         && edit_mode.tool != Tool::PaintWeights
@@ -687,18 +693,15 @@ pub fn render(
     let mouse_moved = input.mouse != input.mouse_prev_left;
     if camera.on_ui {
         renderer.editing_bone = false;
-    } else if idx != usize::MAX && input.left_down && selections.hovering_bone_id == -1 {
+    } else if idx != usize::MAX && input.left_down && (selections.hovering_bone_id == -1 || renderer.gizmo_drag.is_some()) {
         // only register edits if mouse is moving
         if mouse_moved {
             events.update_current_editing(0);
         }
 
-        // prioritize temporary edits (from transform rings) over edit mode
-        let current_edit = if edit_mode.temporary == None {
-            &edit_mode.current
-        } else {
-            edit_mode.temporary.as_ref().unwrap()
-        };
+        // the gizmo handle that was pressed, or the active tool for a drag elsewhere
+        let handle = renderer.gizmo_drag;
+        let current_edit = &handle.map_or(edit_mode.current.clone(), |h| h.mode());
 
         // save bone to undo stack
         if !renderer.editing_bone {
@@ -730,7 +733,7 @@ pub fn render(
             let Some(bone) = temp_arm.bones.iter().find(|b| b.id == *sel_id) else { continue };
             #[rustfmt::skip]
             edit_bone(
-                events, edit_mode, current_edit.clone(), &selections, &camera,
+                events, edit_mode, current_edit.clone(), handle, &selections, &camera,
                 &config, &input, &renderer, bone, &temp_arm.bones, &armature
             );
         }
@@ -1162,6 +1165,7 @@ pub fn edit_bone(
     events: &mut EventState,
     edit_mode: &EditMode,
     current_edit: EditModes,
+    handle: Option<GizmoHandle>,
     selections: &SelectionState,
     camera: &Camera,
     config: &Config,
@@ -1206,6 +1210,13 @@ pub fn edit_bone(
         } else {
             mouse_vel = Vec2::new(0., 0.);
         }
+    }
+
+    // an arrow of the gizmo moves along its canvas axis only
+    match handle {
+        Some(GizmoHandle::MoveX) => mouse_vel.y = 0.,
+        Some(GizmoHandle::MoveY) => mouse_vel.x = 0.,
+        _ => {}
     }
 
     // the IK solver owns these (docs/IK.md §4.2); pivots stay editable
@@ -1321,17 +1332,33 @@ pub fn edit_bone(
             scale /= parent.scale;
         }
 
-        // maintain aspect ratio (same X and Y scale) if holding edit mod
-        if edit_mode.holding_edit_mod {
-            let norm = mouse_vel.normalize();
-            if norm.x.abs() > norm.y.abs() {
-                mouse_vel.y = mouse_vel.x;
-            } else {
-                mouse_vel.x = mouse_vel.y;
+        if let Some(axis @ (GizmoHandle::ScaleX | GizmoHandle::ScaleY)) = handle {
+            // a box of the gizmo: how far the cursor went along that axis of the bone,
+            // outwards growing it whichever way it's flipped
+            let (ax, ay) = gizmo_scale_axes(bone.rot, bone.scale);
+            let dir = if axis == GizmoHandle::ScaleX { ax } else { ay };
+            let amount = -(mouse_vel.x * dir.x + mouse_vel.y * dir.y) / camera.zoom;
+            let grow = |v: f32| v + if v < 0. { -amount } else { amount };
+            // both axes together if holding edit mod
+            if axis == GizmoHandle::ScaleX || edit_mode.holding_edit_mod {
+                scale.x = grow(scale.x);
             }
-        }
+            if axis == GizmoHandle::ScaleY || edit_mode.holding_edit_mod {
+                scale.y = grow(scale.y);
+            }
+        } else {
+            // maintain aspect ratio (same X and Y scale) if holding edit mod
+            if edit_mode.holding_edit_mod {
+                let norm = mouse_vel.normalize();
+                if norm.x.abs() > norm.y.abs() {
+                    mouse_vel.y = mouse_vel.x;
+                } else {
+                    mouse_vel.x = mouse_vel.y;
+                }
+            }
 
-        scale -= mouse_vel / camera.zoom;
+            scale -= mouse_vel / camera.zoom;
+        }
         if edit_mode.editing_pivot {
             if scale.x != bone.scale.x {
                 edit!(bone, AnimElement::PivotScaleX, scale.x, false);
@@ -2431,7 +2458,9 @@ pub fn draw_points(
         // (they're picked in the hierarchy, or here once their IK is off)
         let ik_driven = ik::role(&armature.bones, bone.id) != ik::Role::None;
         let painting = edit_mode.tool == Tool::PaintWeights;
-        let mouse_on_it = !ik_driven && !painting && utils::in_bounding_box(&input.mouse, &this_verts, &camera.window).1;
+        // (not mid-drag: a drag passing over a point isn't about that bone)
+        let pointing = !input.left_down || input.left_pressed;
+        let mouse_on_it = !ik_driven && !painting && pointing && utils::in_bounding_box(&input.mouse, &this_verts, &camera.window).1;
         if mouse_on_it && !camera.on_ui {
             color = bone.group_color.into();
             if bone.group_color.a == 0 {
@@ -3188,11 +3217,66 @@ fn setup_render_buffer(
     queue.write_buffer(vertex_buffer, 0, bytemuck::cast_slice(&gpu_verts));
 }
 
-fn transform_ring(
+// The transform gizmo's sizes, in canvas units (1 = half the canvas height); the ring's
+// radius is `Config::transform_rot_radius`.
+/// the bone's point, for moving freely
+const GIZMO_CENTER: f32 = 0.02;
+/// how close the cursor must be to a line of the gizmo
+const GIZMO_TOL: f32 = 0.012;
+/// scale boxes: where on the radius, half their size, and how close the cursor must be
+const GIZMO_BOX: f32 = 0.62;
+const GIZMO_BOX_SIZE: f32 = 0.011;
+const GIZMO_BOX_PICK: f32 = 0.017;
+/// move arrows: where the shaft ends, in radii, and the head's length
+const GIZMO_ARROW: f32 = 1.5;
+const GIZMO_HEAD: f32 = 0.028;
+
+/// Where a bone's scale boxes point on the canvas: its own +x and +y.
+pub fn gizmo_scale_axes(rot: f32, scale: Vec2) -> (Vec2, Vec2) {
+    let sx = if scale.x < 0. { -1. } else { 1. };
+    let sy = if scale.y < 0. { -1. } else { 1. };
+    (utils::rotate(&Vec2::new(sx, 0.), rot), utils::rotate(&Vec2::new(0., sy), rot))
+}
+
+/// The gizmo handle under the cursor, `m` being the cursor from the bone in canvas
+/// units, for a ring of radius `r` on a bone with this world rotation and scale.
+/// Only the handles count: anywhere else is a click on the canvas.
+pub fn gizmo_pick(m: Vec2, r: f32, rot: f32, scale: Vec2) -> Option<GizmoHandle> {
+    let d = m.mag();
+    if d < GIZMO_CENTER {
+        return Some(GizmoHandle::Move);
+    }
+    let (ax, ay) = gizmo_scale_axes(rot, scale);
+    if (m - ax * (r * GIZMO_BOX)).mag() < GIZMO_BOX_PICK {
+        return Some(GizmoHandle::ScaleX);
+    }
+    if (m - ay * (r * GIZMO_BOX)).mag() < GIZMO_BOX_PICK {
+        return Some(GizmoHandle::ScaleY);
+    }
+    // the arrows start on the ring and follow the canvas axes
+    let tip = r * GIZMO_ARROW + GIZMO_HEAD;
+    if m.y.abs() < GIZMO_TOL && m.x > r + GIZMO_TOL && m.x < tip {
+        return Some(GizmoHandle::MoveX);
+    }
+    if m.x.abs() < GIZMO_TOL && m.y > r + GIZMO_TOL && m.y < tip {
+        return Some(GizmoHandle::MoveY);
+    }
+    if (d - r).abs() < GIZMO_TOL {
+        return Some(GizmoHandle::Rotate);
+    }
+    None
+}
+
+/// The transform gizmo on the selected bone: its point moves it, the arrows move it
+/// along one canvas axis, the ring turns it, and the boxes scale one of its axes.
+/// The handle under the cursor at the press is latched in `renderer.gizmo_drag` for
+/// the whole drag; a press anywhere else leaves the drag to the active tool.
+fn gizmo(
     config: &Config,
     camera: &Camera,
+    input: &InputStates,
     armature: &Armature,
-    temp_arm: &mut Armature,
+    temp_arm: &Armature,
     render_pass: &mut RenderPass,
     renderer: &mut Renderer,
     events: &mut EventState,
@@ -3201,104 +3285,99 @@ fn transform_ring(
     queue: &wgpu::Queue,
     mouse_pos: &Vec2,
 ) {
-    // initiate temporary edit mode if mouse is close enough to bone
-    let distance_move = 0.02;
-    let distance_rot = config.transform_rot_radius;
-    let distance_scale = config.transform_scale_radius;
-    let mut temporary = 3;
-
-    render_pass.set_bind_group(0, &renderer.ring_bindgroup, &[]);
-
     let Some(id) = armature.sel_bone(&sel).map(|b| b.id) else { return };
-    let Some(sel_bone) = temp_arm.bones.iter().find(|b| b.id == id) else { return };
-    let adjusted = Vec2::new(sel_bone.pos.x - mouse_pos.x, sel_bone.pos.y - mouse_pos.y);
+    let Some(bone) = temp_arm.bones.iter().find(|b| b.id == id) else { return };
+
+    // grows out of the bone's point when it's selected
     let expand_time = 0.15;
     let size_elapsed = (edit_mode.sel_time / expand_time).min(1.);
-    let mut on_point = false;
+    let r = config.transform_rot_radius * size_elapsed;
 
-    // set temporary mode based on distance from bone to cursor (the tail handle wins)
-    if !camera.on_ui && size_elapsed == 1. && !renderer.tail_hovered && !renderer.dragging_tail {
-        let distance = adjusted.mag() / camera.zoom;
+    // the handle under the cursor (the tail handle wins); a drag keeps the one it has
+    if !input.left_down || input.left_pressed {
+        let usable = !camera.on_ui && size_elapsed == 1. && !renderer.tail_hovered && !renderer.dragging_tail;
+        let m = (*mouse_pos - bone.pos) / camera.zoom;
+        renderer.gizmo_hover = if usable { gizmo_pick(m, r, bone.rot, bone.scale) } else { None };
 
-        // prioritize rot or scale, depending on user-defined distance
-        if distance < distance_move {
-            on_point = true;
-            temporary = 0;
-            events.set_temporary_edit_mode(0);
-        } else if distance_scale > distance_rot {
-            if distance < distance_rot {
-                on_point = true;
-                temporary = 1;
-                events.set_temporary_edit_mode(1);
-            } else if distance < distance_scale {
-                on_point = true;
-                temporary = 2;
-                events.set_temporary_edit_mode(2);
-            }
-        } else {
-            if distance < distance_scale {
-                on_point = true;
-                temporary = 2;
-                events.set_temporary_edit_mode(2);
-            } else if distance < distance_rot {
-                on_point = true;
-                temporary = 1;
-                events.set_temporary_edit_mode(1);
-            }
+        let mode = renderer.gizmo_hover.map(|h| h.mode());
+        if input.left_pressed {
+            // a press that selects another bone (its point lay on a handle) isn't a drag
+            let selecting = events.events.contains(&Events::SelectBone);
+            renderer.gizmo_drag = renderer.gizmo_hover.filter(|_| !selecting);
+        }
+        if mode != edit_mode.temporary {
+            events.set_temporary_edit_mode(mode.map_or(3, |m| m as u32));
         }
     }
+    if renderer.gizmo_hover.is_some() {
+        renderer.on_point = true;
+    }
+    let lit = if input.left_down { renderer.gizmo_drag } else { renderer.gizmo_hover };
 
-    if !renderer.on_point {
-        renderer.on_point = on_point;
+    // drawn in clip space, around the bone
+    let cam = world_camera(camera, config);
+    let aspect = camera.aspect_ratio();
+    let center = world_vert(vert(Some(bone.pos), None, None), &cam, aspect, Vec2::default()).pos;
+    let clip = |p: Vec2| Vec2::new(center.x + p.x * aspect, center.y + p.y);
+    let mut verts: Vec<Vertex> = vec![];
+    let mut indices: Vec<u32> = vec![];
+    let mut push = |(v, i): (Vec<Vertex>, Vec<u32>)| {
+        let base = verts.len() as u32;
+        verts.extend(v);
+        indices.extend(i.into_iter().map(|i| i + base));
+    };
+    let color = |handle: GizmoHandle, base: Color| {
+        if lit == Some(handle) { Color::new(255, 255, 255, 255) } else { base }
+    };
+    let width = 0.0022;
+    let red = Color::new(235, 80, 85, 255);
+    let green = Color::new(95, 200, 105, 255);
+
+    // rotate: the ring
+    let ring = color(GizmoHandle::Rotate, config.colors.transform_rings);
+    let segments = 64;
+    for i in 0..segments {
+        let a0 = i as f32 / segments as f32 * std::f32::consts::TAU;
+        let a1 = (i + 1) as f32 / segments as f32 * std::f32::consts::TAU;
+        let p0 = Vec2::new(a0.cos(), a0.sin()) * r;
+        let p1 = Vec2::new(a1.cos(), a1.sin()) * r;
+        push(segment_quad(clip(p0), clip(p1), width, ring));
     }
 
-    // draw rot and scale rings
-    let cam = world_camera(&camera, &config);
-    let mut rot_col = config.colors.transform_rings;
-    let mut scale_col = config.colors.transform_rings;
-    let rot_radius = distance_rot * camera.zoom * size_elapsed;
-    let scale_radius = distance_scale * camera.zoom * size_elapsed;
-    scale_col -= Color::new(25, 25, 25, 0);
-    #[rustfmt::skip]
-    let (mut verts_rot, mut indices_rot) = draw_point(&Vec2::ZERO, camera, config, &sel_bone.pos, rot_col, cam.pos, 0., rot_radius);
-    #[rustfmt::skip]
-    let (mut verts_scale, mut indices_scale) = draw_point(&Vec2::ZERO, camera, config, &sel_bone.pos, scale_col, cam.pos, 0., scale_radius);
-    verts_rot.extend_from_slice(&mut verts_scale);
-    add_offseted_indices(&mut indices_scale, &mut indices_rot);
-    setup_render_buffer(&mut renderer.ring_buffer, &verts_rot, &indices_rot, queue);
-    draw(&renderer.ring_buffer, render_pass, 0, indices_rot.len());
-
-    // setup rot background
-    if temporary != 1 {
-        rot_col -= Color::new(0, 0, 0, 200);
-    } else {
-        rot_col -= Color::new(0, 0, 0, 150);
+    // move: an arrow along each canvas axis, from the ring outwards
+    for (handle, dir, base) in [
+        (GizmoHandle::MoveX, Vec2::new(1., 0.), red),
+        (GizmoHandle::MoveY, Vec2::new(0., 1.), green),
+    ] {
+        let col = color(handle, base);
+        let side = Vec2::new(-dir.y, dir.x);
+        let end = dir * (r * GIZMO_ARROW);
+        push(segment_quad(clip(dir * r), clip(end), width, col));
+        let head_scale = size_elapsed;
+        let tip = end + dir * (GIZMO_HEAD * head_scale);
+        let (l, rgt) = (end + side * (GIZMO_HEAD * 0.42 * head_scale), end - side * (GIZMO_HEAD * 0.42 * head_scale));
+        #[rustfmt::skip]
+        macro_rules! v { ($pos:expr) => { Vertex { pos: clip($pos), color: col, ..Default::default() } }; }
+        push((vec![v!(tip), v!(l), v!(rgt)], vec![0, 1, 2]));
     }
-    render_pass.set_bind_group(0, &renderer.circle_bindgroup, &[]);
-    #[rustfmt::skip]
-    let (mut sel_verts, mut sel_indices) = draw_point(&Vec2::ZERO, camera, config, &sel_bone.pos, rot_col, cam.pos, 0., rot_radius);
 
-    // setup scale background
-    if temporary != 2 {
-        scale_col -= Color::new(0, 0, 0, 200);
-    } else {
-        scale_col -= Color::new(0, 0, 0, 150);
+    // scale: a box on each of the bone's own axes, inside the ring
+    let (ax, ay) = gizmo_scale_axes(bone.rot, bone.scale);
+    for (handle, dir, base) in [(GizmoHandle::ScaleX, ax, red), (GizmoHandle::ScaleY, ay, green)] {
+        let col = color(handle, base);
+        let side = Vec2::new(-dir.y, dir.x);
+        let mid = dir * (r * GIZMO_BOX);
+        let half = GIZMO_BOX_SIZE * size_elapsed;
+        push(segment_quad(clip(dir * GIZMO_CENTER.min(r)), clip(mid), width, col));
+        #[rustfmt::skip]
+        macro_rules! v { ($pos:expr) => { Vertex { pos: clip($pos), color: col, ..Default::default() } }; }
+        let (f, s) = (dir * half, side * half);
+        push((vec![v!(mid + f + s), v!(mid + f - s), v!(mid - f + s), v!(mid - f - s)], vec![0, 1, 2, 1, 2, 3]));
     }
-    render_pass.set_bind_group(0, &renderer.circle_bindgroup, &[]);
-    #[rustfmt::skip]
-    let (mut sel_verts1, mut sel_indices1) = draw_point(&Vec2::ZERO, camera, config, &sel_bone.pos, scale_col, cam.pos, 0., scale_radius);
 
-    // draw both backgrounds
-    sel_verts.append(&mut sel_verts1);
-    add_offseted_indices(&mut sel_indices1, &mut sel_indices);
-    let buffer = &mut renderer.selected_ring_buffer;
-    setup_render_buffer(buffer, &sel_verts, &sel_indices, queue);
-    draw(&buffer, render_pass, 0, indices_rot.len());
-
-    // set temporary mode to None only once, to prevent event spam
-    if temporary == 3 && edit_mode.temporary != None {
-        events.set_temporary_edit_mode(3);
-    }
+    render_pass.set_bind_group(0, &renderer.generic_bindgroup, &[]);
+    setup_render_buffer(&renderer.selected_ring_buffer, &verts, &indices, queue);
+    draw(&renderer.selected_ring_buffer, render_pass, 0, indices.len());
 }
 
 pub fn is_facing_left(scale: Vec2) -> bool {

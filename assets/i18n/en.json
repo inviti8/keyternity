@@ -724,10 +724,9 @@
       "bone_translucency": "Bone translucency:",
       "bone_translucency_desc": "How transparent (0-1) other bones should be if not selected",
       "transform_rings": {
-        "heading": "Transform Rings",
+        "heading": "Transform Gizmo",
         "center_point_radius": "Center point radius:",
-        "transform_rot_radius": "Rotation radius:",
-        "transform_scale_radius": "Scale radius:"
+        "transform_rot_radius": "Gizmo radius:"
       }
     },
     "rendering": {
@@ -821,7 +820,7 @@
       "gridline": "Gridline",
       "center_point": "Center Point",
       "inactive_center_point": "Inactive Center Point",
-      "transform_rings": "Transform Rings",
+      "transform_rings": "Transform Gizmo Ring",
       "mesh_base": "Mesh Base",
       "mesh_edge": "Mesh Edge",
       "bound_vert": "Bound Vertex",

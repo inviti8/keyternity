@@ -19,7 +19,7 @@ Decisions are in §9.
   where a child at local `(length, 0)` would sit, so scale and flips are included.
 - The canvas draws a blade from head to tail with the existing kite shape, in the
   bone's color. The tail handle (a small diamond) shows for the only selected bone,
-  with the Transform tool, in the setup pose. Pressing it beats the transform ring
+  with the Transform tool, in the setup pose. Pressing it beats the transform gizmo
   and doesn't deselect. Dragging is one undo step. Ctrl+drag also aims the bone,
   unless IK owns its rotation.
 - Length is a non-animatable `AnimElement::Length`, so it goes through `EditBone`
