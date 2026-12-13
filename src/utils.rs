@@ -1289,11 +1289,14 @@ pub fn system_ffmpeg() -> String {
 /// Where the app's own FFmpeg (Export > Video > Download ffmpeg) is kept on Windows. It's in
 /// the user's data folder, since an installed app can't write to Program Files.
 pub fn ffmpeg_exe() -> std::path::PathBuf {
-    directories_next::ProjectDirs::from("com", "keyternity", "keyternity")
+    #[cfg(not(target_arch = "wasm32"))]
+    let dir = directories_next::ProjectDirs::from("com", "keyternity", "keyternity")
         .map(|d| d.data_dir().to_path_buf())
-        .unwrap_or_else(std::env::temp_dir)
-        .join("ffmpeg")
-        .join("ffmpeg.exe")
+        .unwrap_or_else(std::env::temp_dir);
+    // the web build encodes with ffmpeg.wasm and never runs this file
+    #[cfg(target_arch = "wasm32")]
+    let dir = std::path::PathBuf::new();
+    dir.join("ffmpeg").join("ffmpeg.exe")
 }
 
 pub fn bin_path() -> std::path::PathBuf {
