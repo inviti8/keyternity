@@ -24,3 +24,6 @@ textures.png
 
 # Windows installer build output
 /release/Output
+
+# editor backups of saved files
+*.skf~
