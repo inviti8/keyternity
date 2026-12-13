@@ -27,3 +27,8 @@ textures.png
 
 # editor backups of saved files
 *.skf~
+
+# docs site (site/)
+node_modules/
+/site/.vitepress/cache/
+/site/.vitepress/dist/
