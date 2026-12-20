@@ -58,7 +58,8 @@ export default defineConfig({
         items: [
           { text: 'Exporting', link: '/export/export' },
           { text: 'Frame sequences', link: '/animation/frame-sequences' },
-          { text: 'DragonBones', link: '/export/dragonbones' }
+          { text: 'DragonBones', link: '/export/dragonbones' },
+          { text: 'glTF', link: '/export/gltf' }
         ]
       },
       {

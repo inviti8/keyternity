@@ -16,6 +16,7 @@ mod delete_bones;
 mod dialog;
 mod dragonbones_export;
 mod dragonbones_import;
+mod gltf_export;
 mod envelope;
 mod envelope_tool;
 mod export_sequence;

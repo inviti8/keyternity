@@ -103,6 +103,7 @@ pub fn open_save_dialog(
         Saving::Spritesheet => ("zip", "Sprites/Spritesheet"),
         Saving::Video => ("", "Video"),
         Saving::DragonBones => ("json", "DragonBones Skeleton"),
+        Saving::Gltf => ("glb", "glTF Binary"),
         Saving::FrameSequence => ("zip", "Frame Sequence"),
         _ => ("skf", "SkelForm Armature"),
     };

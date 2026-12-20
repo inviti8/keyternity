@@ -191,6 +191,12 @@ DragonBones for game engines. Older files lose their IK.
   visibility; IK is baked into rotations. Bind-posed meshes export as native
   DragonBones skinning. Round trips (Keyternity → DragonBones → Keyternity) match
   within 0.013 px
+- **glTF export** — Export › glTF writes one `.glb` with the rig as textured,
+  skinned meshes and every animation baked to a key per frame, posed as the app
+  poses it (IK, layers, easing and face rigs applied), for Blender, Godot, Unity
+  and three.js. Draw order becomes depth and is keyed in steps; hidden parts and
+  texture swaps are kept; shapes become morph targets. Checked by replaying the
+  exported file and comparing every vertex with the app's own pose
 - **Bind Pose skinning** — standard, 3D-style skinning for meshes blended across
   several bones. Vertices follow each bone relative to where it was when bound,
   so weights can be edited freely without vertices jumping, and the bind pose

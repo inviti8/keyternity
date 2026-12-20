@@ -73,6 +73,8 @@ pub fn draw(
                     let str_dragonbones = shared_ui.loc("export_modal.header_dragonbones").clone();
                     #[cfg(not(target_arch = "wasm32"))]
                     let str_sequence = shared_ui.loc("export_modal.header_sequence").clone();
+                    #[cfg(not(target_arch = "wasm32"))]
+                    let str_gltf = shared_ui.loc("export_modal.header_gltf").clone();
 
                     let h = &mut is_hovered;
                     type SS = SettingsState;
@@ -98,6 +100,8 @@ pub fn draw(
                         width,
                         h,
                     );
+                    #[cfg(not(target_arch = "wasm32"))]
+                    settings_button(str_gltf, SS::Gltf, ui, shared_ui, &config, width, h);
 
                     if !is_hovered {
                         shared_ui.hovering_setting = None;
@@ -133,6 +137,7 @@ pub fn draw(
                             SettingsState::FrameSequence => {
                                 sequence_export(ui, shared_ui, config, armature, false)
                             }
+                            SettingsState::Gltf => gltf_export(ui, shared_ui, config),
                             _ => {}
                         });
                         ui.add_space(5.);
@@ -252,6 +257,12 @@ pub fn draw(
         SettingsState::Rendering => {
             #[cfg(not(target_arch = "wasm32"))]
             utils::open_save_dialog(&sui.file_path, &sui.saving, crate::Saving::DragonBones);
+            sui.export_modal = false;
+        }
+        // glTF Export (native only)
+        SettingsState::Gltf => {
+            #[cfg(not(target_arch = "wasm32"))]
+            utils::open_save_dialog(&sui.file_path, &sui.saving, crate::Saving::Gltf);
             sui.export_modal = false;
         }
         _ => {}
@@ -387,6 +398,38 @@ pub fn dragonbones_export(
             }
         });
     });
+}
+
+pub fn gltf_export(ui: &mut egui::Ui, shared_ui: &mut crate::Ui, config: &Config) {
+    let loc = |ui: &crate::Ui, key: &str| ui.loc(&format!("export_modal.gltf.{key}"));
+    ui.heading(loc(shared_ui, "header"));
+    ui.add_space(10.);
+    ui.label(loc(shared_ui, "desc"));
+    ui.add_space(20.);
+
+    let mut opts = shared_ui.gltf_opts.clone();
+    alt_hor(ui, config, true, |ui| {
+        ui.label(loc(shared_ui, "scale")).on_hover_text(loc(shared_ui, "scale_desc"));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            // shown as pixels per scene unit, which is easier to think in
+            let px = (1. / opts.scale).round();
+            let (edited, value, _) = ui.float_input("gltf_scale".into(), shared_ui, px, 1., None);
+            if edited && value >= 1. {
+                opts.scale = 1. / value;
+            }
+        });
+    });
+    alt_hor(ui, config, false, |ui| {
+        ui.label(loc(shared_ui, "layer_gap")).on_hover_text(loc(shared_ui, "layer_gap_desc"));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let (edited, value, _) = ui.float_input("gltf_layer_gap".into(), shared_ui, opts.layer_gap, 1., None);
+            if edited && value >= 0. {
+                opts.layer_gap = value;
+            }
+        });
+    });
+    basic_checkbox(ui, &loc(shared_ui, "cutout"), &loc(shared_ui, "cutout_desc"), &mut opts.cutout, config, true);
+    shared_ui.gltf_opts = opts;
 }
 
 /// Ctrl+Shift+E: re-run the last frame sequence or spritesheet export.

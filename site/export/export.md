@@ -1,6 +1,6 @@
 # Exporting
 
-Saving keeps your working file; exporting writes files for other programs: a rig for a game runtime, images, spritesheets, video, or a DragonBones rig. Everything is in one **Export** window.
+Saving keeps your working file; exporting writes files for other programs: a rig for a game runtime, images, spritesheets, video, a DragonBones rig, or a glTF file for 3D software. Everything is in one **Export** window.
 
 ## Saving and exporting
 
@@ -19,7 +19,7 @@ Saves and exports always use the rest pose. Anything you moved in Pose mode is l
 ![The Export window](/img/export-window.png)
 
 1. Choose **File › Export**.
-2. Pick a tab on the left: **Armature**, **Spritesheet**, **Frame Sequence**, **Video** or **DragonBones**.
+2. Pick a tab on the left: **Armature**, **Spritesheet**, **Frame Sequence**, **Video**, **DragonBones** or **glTF**.
 3. Set the options, then click **Export**.
 4. Choose where to save.
 
@@ -30,12 +30,13 @@ Saves and exports always use the rest pose. Anything you moved in Pose mode is l
 | **Frame Sequence** | One image per frame, in a folder or a zip |
 | **Video** | An MP4 or GIF per animation |
 | **DragonBones** | A DragonBones 5.5 rig (see [DragonBones](/export/dragonbones)) |
+| **glTF** | A `.glb` file for 3D software and engines (see [glTF](/export/gltf)) |
 
 The **Spritesheet**, **Frame Sequence** and **Video** tabs render animations, so they need at least one. With none, they show "Export unavailable - no animations." To export only the rest pose, create an empty animation.
 
 If the rig has warnings, a line such as "2 warning(s)" appears above the buttons. Click it to close the window and see them.
 
-The **Spritesheet**, **Frame Sequence** and **DragonBones** tabs are in the desktop app. The web build has a simpler **Image** tab in their place.
+The **Spritesheet**, **Frame Sequence**, **DragonBones** and **glTF** tabs are in the desktop app. The web build has a simpler **Image** tab in their place.
 
 ## Armature (.skfe)
 

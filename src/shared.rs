@@ -426,6 +426,8 @@ pub enum SettingsState {
     Voices,
     /// the Export dialog's Frame Sequence tab
     FrameSequence,
+    /// the Export dialog's glTF tab
+    Gltf,
 }
 
 #[derive(Clone, Default, PartialEq, Debug, FromRepr)]
@@ -545,6 +547,8 @@ pub struct Ui {
     pub camera_field_dragging: bool,
     /// the Frame Sequence export's options (docs/FRAME_SEQUENCES.md §5); saved per file
     pub sequence_opts: crate::export_sequence::SequenceOptions,
+    /// the Export dialog's glTF options
+    pub gltf_opts: crate::gltf_export::GltfOptions,
     /// the artist agreed to overwrite existing frames
     pub sequence_overwrite_ok: bool,
     /// the artist agreed to export frames that leave the camera
@@ -2843,6 +2847,7 @@ pub enum Saving {
     Video,
     DragonBones,
     FrameSequence,
+    Gltf,
 }
 enum_string!(Saving);
 

@@ -117,7 +117,7 @@ pub fn draw(
                         shared::SettingsState::Misc => misc(ui, shared_ui, config),
                         shared::SettingsState::Agent => agent(ui, shared_ui, config),
                         shared::SettingsState::Voices => voices(ui, shared_ui),
-                        shared::SettingsState::FrameSequence => {}
+                        shared::SettingsState::FrameSequence | shared::SettingsState::Gltf => {}
                     });
 
                     events.update_config();

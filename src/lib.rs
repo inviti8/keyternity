@@ -86,6 +86,7 @@ pub mod bone_panel;
 pub mod camera_ui;
 pub mod dragonbones_export;
 pub mod dragonbones_import;
+pub mod gltf_export;
 pub mod editor;
 pub mod envelope;
 pub mod export_sequence;
@@ -917,6 +918,8 @@ impl BackendRenderer {
             #[cfg(not(target_arch = "wasm32"))]
             if saving == Saving::DragonBones {
                 self.save_dragonbones(shared);
+            } else if saving == Saving::Gltf {
+                self.save_gltf(shared);
             } else {
                 self.save(shared);
             }
@@ -1745,6 +1748,37 @@ impl BackendRenderer {
             shared.ui.custom_error = err;
             let str = shared.ui.loc("error_skf");
             editor::open_modal(&mut shared.ui, false, str);
+        }
+    }
+
+    /// Write the rig as a `.glb` at the picked path (`gltf_export.rs`).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn save_gltf(&mut self, shared: &mut Shared) {
+        *shared.ui.saving.lock().unwrap() = Saving::None;
+        let mut path = shared.ui.file_path.lock().unwrap()[0].clone();
+        if path.extension().is_none() {
+            path.set_extension("glb");
+        }
+        let name = path.file_stem().and_then(|n| n.to_str()).unwrap_or("character").to_string();
+
+        let armature = rest_armature(shared);
+        let result = gltf_export::export(&armature, &name, &shared.ui.gltf_opts)
+            .and_then(|file| fs::write(&path, &file.glb).map(|_| file.notes).map_err(|e| format!("{}: {}", path.display(), e)));
+
+        match result {
+            Err(err) => {
+                shared.ui.custom_error = err;
+                let str = shared.ui.loc("error_skf");
+                editor::open_modal(&mut shared.ui, false, str);
+            }
+            // tell the user what glTF couldn't carry
+            Ok(notes) if !notes.is_empty() => {
+                let notes: Vec<String> = notes.iter().map(|n| format!("- {n}")).collect();
+                shared.ui.custom_error = notes.join("\n");
+                let str = shared.ui.loc("export_gltf_notes");
+                editor::open_modal(&mut shared.ui, false, str);
+            }
+            Ok(_) => {}
         }
     }
 

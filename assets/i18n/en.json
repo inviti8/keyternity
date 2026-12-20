@@ -17,6 +17,7 @@
   "exporting": "Exporting, please wait...",
   "import_unrecognized": "File could not be recognized.\n\nSupported files:\n- SkelForm armature (.skf)\n- SkelForm exported armature (.skfe)\n- Photoshop Document (.psd)\n- DragonBones rig (_ske.json, with its _tex.json and _tex.png)",
   "import_dragonbones_notes": "Imported from DragonBones. A few things couldn't be carried over exactly:\n\n$err",
+  "export_gltf_notes": "Exported to glTF. A few things were left out:\n\n$err",
   "import_dragonbones_web": "DragonBones import is available in the desktop app.",
   "import_err": "There was an error reading the file:\n\n",
   "import_swf": "SWF files cannot be imported.",
@@ -204,6 +205,7 @@
     "header_video": "Video",
     "header_armature": "Armature",
     "header_dragonbones": "DragonBones",
+    "header_gltf": "glTF",
     "save_button": "Export",
     "armature": {
       "header": "Export Armature",
@@ -217,6 +219,16 @@
       "inverse_kinematics": "Inverse Kinematics",
       "tex_atlas": "Texture Atlas(es)",
       "warnings": "warning(s)"
+    },
+    "gltf": {
+      "header": "Export glTF",
+      "desc": "Writes one .glb file with the rig, its textures and its animations, for 3D software and engines (Blender, Godot, Unity, three.js).\n\nAnimations are baked: one key per frame, posed as shown here, with inverse kinematics and layers applied. Only the active style is exported. Physics, tint keys and audio are not.",
+      "scale": "Pixels per unit ℹ:",
+      "scale_desc": "How many pixels make one unit (one metre in most 3D software).",
+      "layer_gap": "Layer spacing ℹ:",
+      "layer_gap_desc": "Parts are stacked along the depth axis in draw order, this far apart (in units). Raise it if parts flicker or sort wrongly in your engine.",
+      "cutout": "Hard edges (alpha cutout) ℹ:",
+      "cutout_desc": "Off: soft, blended edges; the engine sorts parts by depth, which most do well.\n\nOn: pixels are either solid or invisible. Edges are harder, but parts always sort correctly."
     },
     "dragonbones": {
       "header": "Export DragonBones",
