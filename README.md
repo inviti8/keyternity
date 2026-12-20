@@ -326,7 +326,7 @@ app's update check compares the two.
 - `--suffix rc1` makes a pre-release tag such as `v0.1.0-rc1`
 
 The workflow builds Windows, macOS and Linux in parallel and collects them into
-a draft release on GitHub, to review and publish. Every push to `main` also
+a release on GitHub, published when the builds finish. Every push to `main` also
 builds and runs the quick test suites (`.github/workflows/ci.yml`).
 
 ### App icons

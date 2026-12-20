@@ -1,8 +1,8 @@
 # Keyternity release pipeline.
 #
 # Push a version tag (v0.1.0, or v0.2.0-rc1 for a pre-release) to build
-# Windows, macOS and Linux in parallel, then collect everything into a draft
-# GitHub Release to review and publish. tools/create_release.py suggests and
+# Windows, macOS and Linux in parallel, then collect everything into a published
+# GitHub Release. tools/create_release.py suggests and
 # pushes the next tag.
 #
 # The tag must match Cargo.toml's version: the app shows that version and its
@@ -126,12 +126,12 @@ jobs:
           path: dist-release
           merge-multiple: true
 
-      - name: Draft release
+      - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.TAG }}
           name: Keyternity ${{ env.TAG }}
-          draft: true
+          draft: false
           prerelease: ${{ needs.version.outputs.prerelease == 'true' }}
           generate_release_notes: true
           files: dist-release/*

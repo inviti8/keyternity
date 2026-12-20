@@ -2,7 +2,7 @@
 """
 Cut a Keyternity release: tag the version in Cargo.toml and push the tag,
 which runs .github/workflows/release.yml (Windows, macOS and Linux builds,
-collected into a draft GitHub Release to review and publish).
+collected into a GitHub Release, published when the builds finish).
 
 Adapted from Inkternity's scripts/create_release.py. The difference: the tag
 must equal Cargo.toml's version, because the app shows that version and its
@@ -103,7 +103,7 @@ def main() -> None:
     git("tag", "-a", tag, "-m", f"Keyternity {tag}")
     git("push", args.remote, tag, capture=False)
     print(f"\nPushed {tag}. The build runs at https://github.com/inviti8/keyternity/actions;")
-    print("when it finishes, review and publish the draft release.")
+    print("when it finishes, the release is published.")
 
 
 if __name__ == "__main__":
