@@ -9,6 +9,7 @@
 //! `AnimLayer::keyframes`. `Animation::layer_keys(i)` hides the difference. Saving puts
 //! Base back in `keyframes` (`normalized`), so files read as before.
 
+use crate::motion_path::{self, MotionPath};
 use crate::shared::*;
 use crate::utils;
 use std::str::FromStr;
@@ -206,14 +207,25 @@ pub fn loop_length(layer: &AnimLayer) -> Option<f32> {
     }
 }
 
+/// Whether a Looped layer plays forward then backward.
+pub fn ping_pong(layer: &AnimLayer) -> bool {
+    matches!(layer.play, PlayMode::Looped { ping_pong: true, .. })
+}
+
 /// The layer's own time (seconds) when its animation is at `t` seconds
 /// (docs/TIMELINE.md §5.7): `(t × speed + phase) mod length` for a loop, with `t` from
 /// the editor's clock instead when it's free-running and the editor is playing.
 pub fn local_time(layer: &AnimLayer, t: f32, clock: Option<f32>) -> f32 {
     match layer.play {
-        PlayMode::Looped { length, speed, phase, free_running } if length > 0. => {
+        PlayMode::Looped { length, speed, phase, free_running, ping_pong } if length > 0. => {
             let t = if free_running { clock.unwrap_or(t) } else { t };
-            (t * speed + phase).rem_euclid(length)
+            if ping_pong {
+                // forward, then backward: a cycle is two lengths
+                let u = (t * speed + phase).rem_euclid(length * 2.);
+                if u > length { length * 2. - u } else { u }
+            } else {
+                (t * speed + phase).rem_euclid(length)
+            }
         }
         _ => t,
     }
@@ -227,8 +239,12 @@ pub fn layer_frame(anim: &Animation, layer: &AnimLayer, frame: i32) -> i32 {
     }
     let fps = anim.fps.max(1) as f32;
     let f = (local_time(layer, frame as f32 / fps, None) * fps).round() as i32;
-    // the loop's last frame is its first
     let len = loop_frames(anim, layer).unwrap_or(i32::MAX);
+    if ping_pong(layer) {
+        // it turns round at the last frame, which is its own
+        return f.min(len);
+    }
+    // the loop's last frame is its first
     if f >= len { 0 } else { f }
 }
 
@@ -351,17 +367,22 @@ pub fn evaluate_in(anim: &Animation, ctx: &Ctx, setup: &[Bone], frame: i32, incl
         }
         let layer = &anim.layers[i];
         let (keys, fps, linked_gens) = layer_source(anim, ctx, i);
-        if keys.is_empty() && layer.generators.is_empty() && linked_gens.is_empty() {
+        if keys.is_empty() && layer.generators.is_empty() && linked_gens.is_empty() && layer.paths.is_empty() {
             continue;
         }
+        let additive = layer.mode == LayerMode::Additive;
         let lt = local_time(layer, t, ctx.clock);
         let lf = lt * fps.max(1) as f32;
         let loop_len = loop_length(layer);
         for (b, rest) in bones.iter_mut().zip(setup) {
+            // a motion path takes the place of keys on the channels it drives
+            let path = layer.paths.iter().find(|p| p.bone_id == b.id);
+            let on_path = path.and_then(|p| p.sample(lt).map(|s| (p, s)));
             let chans: Vec<(AnimElement, i32)> = bone_channels(b).collect();
             for (el, shape) in &chans {
                 let (el, shape) = (el, *shape);
-                let key = channel_at(keys, b.id, el, shape, lf);
+                let driven = on_path.as_ref().filter(|_| shape == 0).and_then(|(p, s)| motion_path::channel_value(p, s, rest, el, additive));
+                let key = driven.or_else(|| channel_at(keys, b.id, el, shape, lf));
                 // generators drive transforms (shapes: later)
                 let mut gens = layer
                     .generators
@@ -383,6 +404,9 @@ pub fn evaluate_in(anim: &Animation, ctx: &Ctx, setup: &[Bone], frame: i32, incl
                     if let Some(kf) = step(keys, b.id, el, lf.floor() as i32) {
                         set_step(b, &kf.clone());
                     }
+                }
+                if let Some(z) = on_path.as_ref().and_then(|(_, s)| s.zindex) {
+                    b.zindex = z;
                 }
             }
         }
@@ -444,6 +468,14 @@ fn touched(anim: &Animation, ctx: &Ctx, layers: impl Iterator<Item = usize>) -> 
         let own: &[Generator] = anim.layers.get(i).map_or(&[], |l| l.generators.as_slice());
         for g in own.iter().chain(linked_gens) {
             add(g.bone_id, &g.element, 0);
+        }
+        for p in anim.layers.get(i).filter(|_| i > 0).map_or(&[][..], |l| l.paths.as_slice()) {
+            for el in motion_path::channels(p) {
+                add(p.bone_id, &el, 0);
+            }
+            if p.drives_zindex() {
+                add(p.bone_id, &AnimElement::Zindex, 0);
+            }
         }
     }
     out
@@ -547,7 +579,7 @@ pub fn merge_down_in(anim: &mut Animation, ctx: &Ctx, setup: &[Bone], i: usize) 
         return false;
     }
     let below = i - 1;
-    let simple = |l: &AnimLayer| l.play == PlayMode::Linear && l.link.is_none() && l.generators.is_empty();
+    let simple = |l: &AnimLayer| l.play == PlayMode::Linear && l.link.is_none() && l.generators.is_empty() && l.paths.is_empty();
     if below > 0 && !simple(&anim.layers[below]) {
         return false;
     }
@@ -623,6 +655,139 @@ pub fn close_loop(anim: &mut Animation, i: usize) -> usize {
     firsts.len()
 }
 
+/// Loop Selected Keys (docs/MOTION_PATH.md §8): move `selected` keys of the active
+/// layer to a new Looped layer that repeats them, as long as their span, in step with
+/// where they were. Returns the new layer's index, or `None` if the keys span no time.
+pub fn loop_keys(anim: &mut Animation, selected: &[Keyframe], ping_pong: bool, name: &str) -> Option<usize> {
+    let same = |a: &Keyframe, b: &Keyframe| a.frame == b.frame && a.bone_id == b.bone_id && a.element == b.element && a.shape == b.shape;
+    let mut keys: Vec<Keyframe> = anim.keyframes.iter().filter(|k| selected.iter().any(|s| same(s, k))).cloned().collect();
+    let first = keys.iter().map(|k| k.frame).min()?;
+    let last = keys.iter().map(|k| k.frame).max()?;
+    if last <= first {
+        return None;
+    }
+    anim.keyframes.retain(|k| !selected.iter().any(|s| same(s, k)));
+    keys.iter_mut().for_each(|k| k.frame -= first);
+
+    let fps = anim.fps.max(1) as f32;
+    let length = (last - first) as f32 / fps;
+    let cycle = if ping_pong { length * 2. } else { length };
+    // the loop's frame 0 stays where the first key was
+    let phase = (-(first as f32) / fps).rem_euclid(cycle);
+    let phase = if (cycle - phase).abs() < 1e-4 { 0. } else { phase };
+    let i = anim.add_layer(name, LayerMode::Override);
+    anim.layers[i].play = PlayMode::Looped { length, speed: 1., phase, free_running: false, ping_pong };
+    anim.layers[i].keyframes = keys;
+    anim.set_active_layer(i);
+    Some(i)
+}
+
+/// The layer holding `bone_id`'s motion path: the active one if it has one, or else
+/// the first that does.
+pub fn path_layer(anim: &Animation, bone_id: i32) -> Option<usize> {
+    let has = |i: &usize| anim.layers.get(*i).is_some_and(|l| l.paths.iter().any(|p| p.bone_id == bone_id));
+    Some(anim.active_layer).filter(has).or_else(|| (1..anim.layers.len()).find(has))
+}
+
+/// Give `path`'s bone this motion path, replacing the one it has (on whichever layer).
+/// A new path goes on the active layer; Base holds only keys, so with Base active it
+/// goes on a new layer (named `layer_name`), which becomes the active one. Returns the
+/// layer's index.
+pub fn set_path(anim: &mut Animation, path: MotionPath, layer_name: &str) -> usize {
+    if let Some(i) = path_layer(anim, path.bone_id) {
+        if let Some(p) = anim.layers[i].paths.iter_mut().find(|p| p.bone_id == path.bone_id) {
+            *p = path;
+        }
+        return i;
+    }
+    if anim.active_layer == 0 || anim.layers.is_empty() {
+        let i = anim.add_layer(layer_name, LayerMode::Override);
+        anim.set_active_layer(i);
+    }
+    let i = anim.active_layer;
+    let paths = &mut anim.layers[i].paths;
+    match paths.iter_mut().find(|p| p.bone_id == path.bone_id) {
+        Some(p) => *p = path,
+        None => paths.push(path),
+    }
+    i
+}
+
+/// Path from Keys (docs/MOTION_PATH.md §5.4): turn `bone_id`'s position keys on the
+/// active layer into a motion path with a node per keyed frame, timed as the keys
+/// were, curving smoothly through them; the keys are removed. Returns false when
+/// there are fewer than two keyed frames to join.
+pub fn path_from_keys(anim: &mut Animation, bone_id: i32, setup: &[Bone], layer_name: &str) -> bool {
+    use AnimElement::{PositionX, PositionY};
+    let Some(rest) = setup.iter().find(|b| b.id == bone_id) else { return false };
+    let is_pos = |k: &Keyframe| k.bone_id == bone_id && k.shape == 0 && matches!(k.element, PositionX | PositionY);
+    let mut frames: Vec<i32> = anim.keyframes.iter().filter(|k| is_pos(k)).map(|k| k.frame).collect();
+    frames.sort();
+    frames.dedup();
+    if frames.len() < 2 || path_layer(anim, bone_id).is_some() {
+        return false;
+    }
+    let fps = anim.fps.max(1) as f32;
+    let at = |f: i32| Vec2::new(channel(&anim.keyframes, bone_id, &PositionX, f).unwrap_or(rest.pos.x), channel(&anim.keyframes, bone_id, &PositionY, f).unwrap_or(rest.pos.y));
+    let points: Vec<Vec2> = frames.iter().map(|f| at(*f)).collect();
+    let n = points.len();
+    let nodes = (0..n)
+        .map(|i| {
+            // through the middle nodes, a tangent along the line between their neighbours
+            let smooth = i > 0 && i + 1 < n;
+            let out = if smooth { (points[i + 1] - points[i - 1]) / 6. } else { Vec2::default() };
+            motion_path::PathNode {
+                pos: points[i],
+                handle_out: out,
+                handle_in: Vec2::new(-out.x, -out.y),
+                kind: if smooth { motion_path::NodeKind::Smooth } else { motion_path::NodeKind::Corner },
+                travel: if i > 0 { (frames[i] - frames[i - 1]) as f32 / fps } else { 1. },
+                ..Default::default()
+            }
+        })
+        .collect();
+    let path = MotionPath { bone_id, nodes, start: frames[0] as f32 / fps, ..Default::default() };
+    anim.keyframes.retain(|k| !is_pos(k));
+    set_path(anim, path, layer_name);
+    true
+}
+
+/// Bake to Keys: turn `bone_id`'s motion path on layer `i` into keys on every frame
+/// that needs one (over the layer's loop, or the animation), and remove it.
+pub fn bake_path(anim: &mut Animation, i: usize, bone_id: i32, setup: &[Bone]) {
+    let Some(layer) = anim.layers.get(i).filter(|_| i > 0) else { return };
+    let Some(g) = layer.paths.iter().position(|p| p.bone_id == bone_id) else { return };
+    let Some(rest) = setup.iter().find(|b| b.id == bone_id) else { return };
+    let path = layer.paths[g].clone();
+    let additive = layer.mode == LayerMode::Additive;
+    let fps = anim.fps.max(1) as f32;
+    let end = loop_frames(anim, layer).unwrap_or(anim.last_frame().max(1));
+    let samples: Vec<(i32, motion_path::PathSample)> = (0..=end).filter_map(|f| path.sample(f as f32 / fps).map(|s| (f, s))).collect();
+
+    let active = anim.active_layer;
+    anim.set_active_layer(i);
+    let mut driven = motion_path::channels(&path);
+    if path.drives_zindex() {
+        driven.push(AnimElement::Zindex);
+    }
+    anim.keyframes.retain(|k| !(k.bone_id == bone_id && k.shape == 0 && driven.contains(&k.element)));
+    for el in motion_path::channels(&path) {
+        let values: Vec<(i32, f32)> = samples.iter().filter_map(|(f, s)| motion_path::channel_value(&path, s, rest, &el, additive).map(|v| (*f, v))).collect();
+        anim.keyframes.extend(sampled(bone_id, &el, 0, &values));
+    }
+    // draw order: a key wherever it changes
+    let mut prev = None;
+    for (f, s) in &samples {
+        if let Some(z) = s.zindex.filter(|z| prev != Some(*z)) {
+            anim.keyframes.push(Keyframe { frame: *f, bone_id, element: AnimElement::Zindex, value: z as f32, ..Default::default() });
+            prev = Some(z);
+        }
+    }
+    anim.sort_keyframes();
+    anim.layers[i].paths.remove(g);
+    anim.set_active_layer(active);
+}
+
 /// Bake generator `g` of layer `i` into its keys (sampled every `step` frames, over
 /// the loop or the animation), and remove it.
 pub fn bake_generator(anim: &mut Animation, i: usize, g: usize, step: i32) {
@@ -665,7 +830,8 @@ pub fn seams(anim: &Animation) -> Vec<(String, f32, f32)> {
         .iter()
         .filter_map(|l| {
             let (PlayMode::Looped { speed, .. }, Some(len)) = (&l.play, loop_length(l)) else { return None };
-            let per = len / speed.abs().max(1e-3);
+            let cycle = if ping_pong(l) { len * 2. } else { len };
+            let per = cycle / speed.abs().max(1e-3);
             let n = secs / per;
             ((n - n.round()).abs() > 0.02 && secs > 0.).then(|| (l.name.clone(), per, secs))
         })
@@ -728,6 +894,33 @@ pub fn layer_event(event: &Events, value: f32, str_value: &str, anim: &mut Anima
         }
         Events::CloseLoop => {
             close_loop(anim, i);
+        }
+        Events::SetPath => {
+            if let Ok(path) = serde_json::from_str::<MotionPath>(str_value) {
+                let name = setup.iter().find(|b| b.id == path.bone_id).map_or("Path".to_string(), |b| format!("{} path", b.name));
+                set_path(anim, path, &name);
+            }
+        }
+        Events::PathFromKeys => {
+            let name = setup.iter().find(|b| b.id == value as i32).map_or("Path".to_string(), |b| format!("{} path", b.name));
+            path_from_keys(anim, value as i32, setup, &name);
+        }
+        Events::DeletePath => {
+            if let Some(i) = path_layer(anim, value as i32) {
+                anim.layers[i].paths.retain(|p| p.bone_id != value as i32);
+            }
+        }
+        Events::BakePath => {
+            if let Some(i) = path_layer(anim, value as i32) {
+                bake_path(anim, i, value as i32, setup);
+            }
+        }
+        Events::LoopKeys => {
+            if let Ok(keys) = serde_json::from_str::<Vec<Keyframe>>(str_value) {
+                let bone = keys.first().and_then(|k| setup.iter().find(|b| b.id == k.bone_id));
+                let name = bone.map_or("Loop".to_string(), |b| format!("{} loop", b.name));
+                loop_keys(anim, &keys, value == 1., &name);
+            }
         }
         Events::BakeGenerator => {
             // value: layer; str: the generator's index

@@ -221,6 +221,8 @@ To make a layer loop:
    - **Free-running**: while playing in the editor, the loop keeps its own clock whatever the animation does, as it would in a game.
 4. Click **Close Loop** to copy each channel's first key to the end of the loop, so it repeats without a pop.
 
+Tick **Ping-pong** to play the loop forward then backward, so a movement and its return need only be keyed once. A full cycle is then twice the length. To loop keys you have already made, select them, right-click and choose **Loop Keys** (see [Motion paths](/animation/motion-paths#looping-a-few-keys)).
+
 While you edit a Looped layer, the timeline shows the loop in its own time. Its keys start at frame 0, amber lines mark where it repeats, and the repeats are drawn faintly. Keying on any frame writes the key at the matching frame of the loop, so every repeat shows the change. The layer's name in the stack is followed by **⟲**.
 
 ::: warning

@@ -883,11 +883,11 @@ fn layer_settings(
                 }
                 if ui.radio(looped, loc("looped")).clicked() && !looped {
                     let secs = (anim.last_frame() as f32 / anim.fps.max(1) as f32).max(1.);
-                    new.play = PlayMode::Looped { length: secs.min(3.), speed: 1., phase: 0., free_running: false };
+                    new.play = PlayMode::Looped { length: secs.min(3.), speed: 1., phase: 0., free_running: false, ping_pong: false };
                     (step, edited) = (true, true);
                 }
             });
-            if let PlayMode::Looped { length, speed, phase, free_running } = &mut new.play {
+            if let PlayMode::Looped { length, speed, phase, free_running, ping_pong } = &mut new.play {
                 egui::Grid::new("layer_loop").num_columns(2).show(ui, |ui| {
                     ui.label(loc("length")).on_hover_text(loc("length_desc"));
                     let r = ui.add(egui::DragValue::new(length).range(0.05..=600.).speed(0.02).suffix(" s").max_decimals(2));
@@ -902,14 +902,17 @@ fn layer_settings(
                     track(&r, &mut step, &mut edited);
                     ui.end_row();
                 });
+                let r = ui.checkbox(ping_pong, loc("ping_pong")).on_hover_text(loc("ping_pong_desc"));
+                track(&r, &mut step, &mut edited);
                 let r = ui.checkbox(free_running, loc("free_running")).on_hover_text(loc("free_running_desc"));
                 track(&r, &mut step, &mut edited);
-                if new.link.is_none() && ui.button(loc("close_loop")).on_hover_text(loc("close_loop_desc")).clicked() {
+                // a ping-pong loop turns round at its ends: there's no seam to close
+                if new.link.is_none() && !*ping_pong && ui.button(loc("close_loop")).on_hover_text(loc("close_loop_desc")).clicked() {
                     events.close_loop(i);
                 }
                 // baked into the animation (exports), a loop that doesn't fit shows a seam
                 let secs = anim.last_frame() as f32 / anim.fps.max(1) as f32;
-                let per = *length / speed.abs().max(1e-3);
+                let per = *length * if *ping_pong { 2. } else { 1. } / speed.abs().max(1e-3);
                 let n = secs / per;
                 if secs > 0. && (n - n.round()).abs() > 0.02 {
                     let text = loc("seam").replace("$loop", &format!("{per:.2}")).replace("$anim", &format!("{secs:.2}"));
@@ -1134,6 +1137,14 @@ fn draw_layer_stack(
         let gp = painter.with_clip_rect(graph);
         for f in frames.into_iter().filter(|f| *f as f32 >= view.start - 1. && *f as f32 <= view.end + 1.) {
             gp.vline(x_of(f), graph.shrink2(egui::vec2(0., 3.)).y_range(), egui::Stroke::new(2., tick));
+        }
+
+        // its motion paths: where each node is reached, and held (docs/MOTION_PATH.md §5.3)
+        if !layer.paths.is_empty() {
+            let bone = armature.sel_bone(selections).map(|b| b.id);
+            let to_x = |frame: f32| view.frame_to_x(frame, gl, gw);
+            let to_frame = |x: f32| view.x_to_frame(x, gl, gw);
+            crate::path_ui::timeline_row(ui, shared_ui, anim, i, bone, graph, &to_x, &to_frame, events);
         }
 
         // toggles, right to left: lock, solo, mute, mode, weight (not on Base)
@@ -1742,11 +1753,14 @@ fn draw_rows(
             }
             for i in shown.clone() {
                 let r = row_rect(i);
-                for f in timeline_rows::row_frames(anim, &rows[i]).into_iter().filter(|f| *f < len) {
+                let pp = layers::ping_pong(&anim.layers[anim.active_layer]);
+                for f in timeline_rows::row_frames(anim, &rows[i]).into_iter().filter(|f| *f < len || pp && *f == len) {
                     let mut k = 1;
-                    while ((f + k * len) as f32) <= view.end + 1. {
-                        if visible(f + k * len) {
-                            draw_mark(&gp, egui::pos2(x_of(f + k * len), r.center().y), false, 3.5, text.gamma_multiply(0.28), egui::Stroke::NONE);
+                    // ping-pong: every other repeat runs backward
+                    let at = |k: i32| if pp && k % 2 == 1 { k * len + (len - f) } else { k * len + f };
+                    while (k * len) as f32 <= view.end + 1. {
+                        if visible(at(k)) && !(pp && f == 0 && k % 2 == 0 || pp && f == len) {
+                            draw_mark(&gp, egui::pos2(x_of(at(k)), r.center().y), false, 3.5, text.gamma_multiply(0.28), egui::Stroke::NONE);
                         }
                         k += 1;
                     }

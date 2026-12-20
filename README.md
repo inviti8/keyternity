@@ -191,6 +191,16 @@ DragonBones for game engines. Older files lose their IK.
   visibility; IK is baked into rotations. Bind-posed meshes export as native
   DragonBones skinning. Round trips (Keyternity → DragonBones → Keyternity) match
   within 0.013 px
+- **Motion paths** — draw the curve a bone travels (the Motion Path tool, `M`,
+  in Animation mode). Each point carries a travel time, a hold, scale, how far
+  the bone turns to follow the curve, easing and an optional z-index; the path
+  plays once, loops, or ping-pongs, open or closed, and can flip the bone on
+  the way back. Speed is by distance along the curve, shown as a dot per frame.
+  Points can be retimed on the timeline. Paths bake into every export
+  ([design](docs/MOTION_PATH.md))
+- **Loop a few keys** — select keys, right-click › Loop Keys: they move to a
+  Looped layer and repeat under the animation; ping-pong loops play forward
+  then backward
 - **glTF export** — Export › glTF writes one `.glb` with the rig as textured,
   skinned meshes and every animation baked to a key per frame, posed as the app
   poses it (IK, layers, easing and face rigs applied), for Blender, Godot, Unity

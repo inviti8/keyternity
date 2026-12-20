@@ -575,7 +575,7 @@ pub fn render(
         renderer.gizmo_drag = None;
     }
     let selected = armature.sel_bone(&sel) != None && selections.bone_ids.len() == 1;
-    let gizmo_tool = !matches!(edit_mode.tool, Tool::Envelope | Tool::PaintWeights);
+    let gizmo_tool = !matches!(edit_mode.tool, Tool::Envelope | Tool::PaintWeights | Tool::MotionPath);
     if !edit_mode.editing_mesh && !has_ik && selected && config.transform_rot_radius > 0. && gizmo_tool {
         #[rustfmt::skip]
         gizmo(config, camera, input, armature, &temp_arm, render_pass, renderer, events, edit_mode, &sel, queue, &mouse_pos);
@@ -676,7 +676,8 @@ pub fn render(
         }
         return;
     }
-    if matches!(edit_mode.tool, Tool::Envelope | Tool::PaintWeights) {
+    // nor does the Motion Path tool: it moves the path's nodes (path_ui.rs)
+    if matches!(edit_mode.tool, Tool::Envelope | Tool::PaintWeights | Tool::MotionPath) {
         return;
     }
 

@@ -48,6 +48,7 @@ export default defineConfig({
         items: [
           { text: 'Keyframes', link: '/animation/keyframes' },
           { text: 'Timeline and layers', link: '/animation/timeline-and-layers' },
+          { text: 'Motion paths', link: '/animation/motion-paths' },
           { text: 'Shapes and the face rig', link: '/animation/shapes-and-face-rig' },
           { text: 'Audio and lip sync', link: '/animation/audio-and-lip-sync' },
           { text: 'Voices', link: '/animation/voices' }

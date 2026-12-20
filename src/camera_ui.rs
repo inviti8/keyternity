@@ -147,7 +147,7 @@ impl View {
         egui::pos2(px.x / self.ppp, px.y / self.ppp)
     }
 
-    fn to_world(&self, pt: egui::Pos2) -> Vec2 {
+    pub(crate) fn to_world(&self, pt: egui::Pos2) -> Vec2 {
         navigation::screen_to_world(&self.cam, Vec2::new(pt.x * self.ppp, pt.y * self.ppp))
     }
 

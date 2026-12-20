@@ -87,6 +87,8 @@ pub mod camera_ui;
 pub mod dragonbones_export;
 pub mod dragonbones_import;
 pub mod gltf_export;
+pub mod motion_path;
+pub mod path_ui;
 pub mod editor;
 pub mod envelope;
 pub mod export_sequence;

@@ -282,10 +282,22 @@ pub fn draw(
             scroll_area.show(ui, |ui| {
                 if shared_ui.last_selected == "bone" {
                     let bone = selected_bone.clone();
+                    // the path comes first while its tool is in use
+                    let path_tool = edit_mode.tool == Tool::MotionPath;
+                    if path_tool {
+                        crate::path_ui::panel(ui, shared_ui, armature, selections, edit_mode, events);
+                        ui.add_space(10.);
+                        ui.separator();
+                    }
                     bone_panel::draw(
                         bone, ui, selections, shared_ui, armature, config, events, &input,
                         edit_mode,
                     );
+                    if !path_tool {
+                        ui.add_space(10.);
+                        ui.separator();
+                        crate::path_ui::panel(ui, shared_ui, armature, selections, edit_mode, events);
+                    }
                 } else if shared_ui.last_selected == "keyframe" {
                     keyframe_panel::draw(ui, &selections, &armature, events, shared_ui, config);
                 } else if shared_ui.last_selected == "camera" {
@@ -322,6 +334,10 @@ pub fn draw(
     // render cameras, over the canvas (docs/FRAME_SEQUENCES.md §4.2)
     let on_camera = !shared_ui.startup_window
         && camera_ui::overlay(context, shared_ui, config, camera, armature, selections, edit_mode, events);
+
+    // the selected bone's motion path (docs/MOTION_PATH.md §5)
+    let on_camera = on_camera
+        || !shared_ui.startup_window && crate::path_ui::overlay(context, shared_ui, config, camera, armature, selections, edit_mode, events);
 
     // navigation tool cursors, over the canvas
     if !camera.on_ui {
@@ -849,6 +865,11 @@ pub fn kb_inputs(
     if input.consume_shortcut(&config.keys.tool_paint_weights) {
         events.set_tool(Tool::PaintWeights as usize);
     }
+    // the Motion Path tool, on and off (Animation mode, with a bone selected)
+    if input.consume_shortcut(&config.keys.tool_motion_path) && edit_mode.anim_open && armature.sel_bone(selections).is_some() && selections.anim != usize::MAX {
+        let on = edit_mode.tool == Tool::MotionPath;
+        events.set_tool(if on { Tool::Transform } else { Tool::MotionPath } as usize);
+    }
     // brush size while painting weights
     if edit_mode.tool == Tool::PaintWeights {
         if input.key_pressed(egui::Key::OpenBracket) {
@@ -1083,6 +1104,18 @@ fn context_menu_content(
         {
             events.paste_keyframes_on_frame(split[3].parse().unwrap());
             shared_ui.context_menu.close();
+        }
+        // two or more keys over some time can repeat on their own layer
+        let frames: Vec<i32> = shared_ui.selected_keyframes.iter().map(|k| k.frame).collect();
+        if frames.iter().min() != frames.iter().max() {
+            for (key, ping_pong) in [("loop_keys", false), ("ping_pong_keys", true)] {
+                let label = shared_ui.loc(&format!("keyframe_editor.{key}"));
+                let tip = shared_ui.loc(&format!("keyframe_editor.{key}_desc"));
+                if ui.context_button(&label, &config).on_hover_text(tip).clicked() {
+                    events.loop_keys(&shared_ui.selected_keyframes, ping_pong);
+                    shared_ui.context_menu.close();
+                }
+            }
         }
         if ui.context_button("Delete Keyframe(s)", &config).clicked() {
             events.delete_selected_keyframes();
@@ -1995,6 +2028,7 @@ enum ToolIcon {
     PaintWeights,
     Camera,
     Extrude,
+    MotionPath,
 }
 
 /// The canvas toolbar (docs/TOPOLOGY_TOOLS.md §2): tools on the left, the active
@@ -2146,6 +2180,18 @@ fn toolbar(
             let selected = edit_mode.tool == Tool::PaintWeights;
             if tool_button(ui, shared_ui, config, ToolIcon::PaintWeights, selected, true, hover).clicked() {
                 events.set_tool(Tool::PaintWeights as usize);
+            }
+            sep!();
+
+            // motion paths (docs/MOTION_PATH.md §5): in Animation mode, on the selected bone
+            let can_path = edit_mode.anim_open && bone.is_some() && selections.anim != usize::MAX;
+            let mut hover = format!("{} ({})\n\n{}", shared_ui.loc("toolbar.motion_path"), keys.tool_motion_path.display(), shared_ui.loc("toolbar.motion_path_desc"));
+            if !can_path {
+                hover += &format!("\n\n{}", shared_ui.loc("toolbar.motion_path_needs"));
+            }
+            let selected = edit_mode.tool == Tool::MotionPath;
+            if tool_button(ui, shared_ui, config, ToolIcon::MotionPath, selected, can_path, hover).clicked() {
+                events.set_tool(if selected { Tool::Transform } else { Tool::MotionPath } as usize);
             }
             sep!();
 

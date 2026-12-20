@@ -42,7 +42,7 @@ pub fn iterate_events(
             E::DeleteStyle | E::NewStyle    => undo_states.new_undo_styles(&armature.styles),
             E::AddCamera | E::DeleteCamera | E::DuplicateCamera | E::FitCamera => undo_states.new_undo_cameras(&armature.cameras),
             E::SetCamera if events.values[0] == 1. => undo_states.new_undo_cameras(&armature.cameras),
-            E::SetLayer if events.values[0] == 1. => undo_states.new_undo_anim(armature.sel_anim(&selections).unwrap()),
+            E::SetLayer | E::SetPath if events.values[0] == 1. => undo_states.new_undo_anim(armature.sel_anim(&selections).unwrap()),
             E::SetUpFace => undo_states.new_undo_bones(&armature.bones),
             E::SetClip if events.values[0] == 1. => undo_states.new_undo_anim(armature.sel_anim(&selections).unwrap()),
             E::DeleteClip => undo_states.new_undo_anim(armature.sel_anim(&selections).unwrap()),
@@ -88,7 +88,7 @@ pub fn iterate_events(
             E::RenameStyle => if !ui.just_made_style { undo_states.new_undo_style(&armature.sel_style(&selections).unwrap()); ui.just_made_style = false }
             E::DeleteSelectedKeyframes | E::DeleteKeyframeLine | E::PasteKeyframesOnFrame | E::InsertKeyframe | E::InsertKeyframeAll | E::DeleteBoneKeyframes | E::SetAnimEnd | E::DeleteKeyframeGroup | E::ScaleSelectedKeyframes
             | E::AddLayer | E::DeleteLayer | E::DuplicateLayer | E::MergeLayerDown | E::FlattenLayers
-            | E::CloseLoop | E::BakeGenerator | E::MoveLayer => {
+            | E::CloseLoop | E::LoopKeys | E::DeletePath | E::BakePath | E::PathFromKeys | E::BakeGenerator | E::MoveLayer => {
                 undo_states.new_undo_anim(armature.sel_anim(&selections).unwrap())
             }
             E::ResetVertices | E::CenterBoneVerts | E::DeleteVertex | E::TraceBoneVerts | E::NewVertex | E::DeleteTriangle | E::RetriangulateVerts | E::PenApply => {
@@ -727,7 +727,8 @@ pub fn simple_event(
         }
         Events::AddLayer | Events::SelectLayer | Events::SetLayer | Events::DeleteLayer
         | Events::DuplicateLayer | Events::MergeLayerDown | Events::FlattenLayers
-        | Events::CloseLoop | Events::BakeGenerator | Events::MoveLayer => {
+        | Events::CloseLoop | Events::LoopKeys | Events::BakeGenerator | Events::MoveLayer
+        | Events::SetPath | Events::DeletePath | Events::BakePath | Events::PathFromKeys => {
             let bones = armature.bones.clone();
             let anims = armature.animations.clone();
             if let Some(anim) = armature.animations.get_mut(selections.anim) {
@@ -735,7 +736,9 @@ pub fn simple_event(
                 layers::layer_event(event, value, &str_value, anim, &ctx, &bones);
             }
             // keys selected on the old layer aren't on the new one
-            ui.selected_keyframes = vec![];
+            if *event != Events::SetPath {
+                ui.selected_keyframes = vec![];
+            }
         }
         Events::AddCamera | Events::SelectCamera | Events::SetCamera | Events::DeleteCamera
         | Events::DuplicateCamera | Events::FitCamera => {

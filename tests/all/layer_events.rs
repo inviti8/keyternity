@@ -132,7 +132,7 @@ fn layer_settings_keep_its_id_and_keys() {
     let id = s.armature.animations[0].layers[1].id;
     let settings = AnimLayer {
         name: "Breathing".into(),
-        play: PlayMode::Looped { length: 1., speed: 1., phase: 0., free_running: true },
+        play: PlayMode::Looped { length: 1., speed: 1., phase: 0., free_running: true, ping_pong: false },
         generators: vec![Generator { bone_id: 0, ..Default::default() }],
         ..Default::default()
     };

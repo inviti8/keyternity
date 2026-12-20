@@ -541,6 +541,8 @@ impl Warning {
 pub struct Ui {
     pub startup: Startup,
 
+    /// the Motion Path tool's state
+    pub path_ui: crate::path_ui::PathUi,
     /// a render camera being dragged on the canvas
     pub camera_drag: Option<crate::camera_ui::CameraDrag>,
     /// a render camera's panel field is being drag-edited (one undo step per drag)
@@ -1163,6 +1165,7 @@ pub struct KeyboardConfig {
     pub tool_pan: egui::KeyboardShortcut,
     pub tool_eraser: egui::KeyboardShortcut,
     pub tool_envelope: egui::KeyboardShortcut,
+    pub tool_motion_path: egui::KeyboardShortcut,
     pub tool_paint_weights: egui::KeyboardShortcut,
     pub insert_keyframe: egui::KeyboardShortcut,
     pub insert_keyframe_all: egui::KeyboardShortcut,
@@ -1266,6 +1269,7 @@ impl Default for KeyboardConfig {
             tool_eraser:          shortcut_key!(egui::Modifiers::SHIFT, egui::Key::K),
             tool_envelope:        shortcut_key!(egui::Modifiers::SHIFT, egui::Key::E),
             tool_paint_weights:   shortcut_key!(egui::Modifiers::SHIFT, egui::Key::W),
+            tool_motion_path:     regular_key!(egui::Key::M),
             insert_keyframe:      regular_key!(egui::Key::I),
             insert_keyframe_all:  shortcut_key!(egui::Modifiers::SHIFT, egui::Key::I),
             delete_keyframe:      shortcut_key!(egui::Modifiers::ALT, egui::Key::I),
@@ -2265,6 +2269,9 @@ pub struct AnimLayer {
     /// procedural channels, added to the layer's keys (§5.8)
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub generators: Vec<Generator>,
+    /// motion paths: at most one per bone (docs/MOTION_PATH.md)
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub paths: Vec<crate::motion_path::MotionPath>,
     /// this layer's keys, while it isn't the active one
     pub keyframes: Vec<Keyframe>,
 }
@@ -2276,7 +2283,15 @@ pub enum PlayMode {
     #[default]
     Linear,
     /// repeats every `length` seconds: its time is `(t × speed + phase) mod length`
-    Looped { length: f32, speed: f32, phase: f32, free_running: bool },
+    /// With `ping_pong` it plays forward then backward, so a cycle is twice as long.
+    Looped {
+        length: f32,
+        speed: f32,
+        phase: f32,
+        free_running: bool,
+        #[serde(default)]
+        ping_pong: bool,
+    },
 }
 
 /// A generator's shape.
@@ -2339,6 +2354,7 @@ impl Default for AnimLayer {
             play: PlayMode::Linear,
             link: None,
             generators: vec![],
+            paths: vec![],
             keyframes: vec![],
         }
     }
@@ -2352,7 +2368,13 @@ impl Animation {
             return self.end_frame;
         }
         let layers = self.layers.iter().flat_map(|l| l.keyframes.iter());
-        self.keyframes.iter().chain(layers).map(|kf| kf.frame).max().unwrap_or(0).max(0)
+        let keys = self.keyframes.iter().chain(layers).map(|kf| kf.frame).max().unwrap_or(0).max(0);
+        // a motion path lasts as long as one pass of it (docs/MOTION_PATH.md), unless
+        // its layer loops on its own
+        let fps = self.fps.max(1) as f32;
+        let paths = self.layers.iter().filter(|l| l.play == PlayMode::Linear).flat_map(|l| l.paths.iter());
+        let paths = paths.map(|p| ((p.start + p.cycle().unwrap_or(p.lap())) * fps).round() as i32).max().unwrap_or(0);
+        keys.max(paths)
     }
 
     /// Layer `i`'s keys, wherever they're kept (the active layer's are in `keyframes`).
@@ -2733,6 +2755,8 @@ pub enum Tool {
     Envelope,
     /// Weight painting on the selected mesh (docs/ENVELOPES.md §4.5)
     PaintWeights,
+    /// Drawing and editing the selected bone's motion path (docs/MOTION_PATH.md §5)
+    MotionPath,
 }
 
 impl Tool {
@@ -3209,6 +3233,11 @@ pub enum Events {
     MergeLayerDown,
     FlattenLayers,
     CloseLoop,
+    LoopKeys,
+    SetPath,
+    PathFromKeys,
+    DeletePath,
+    BakePath,
     BakeGenerator,
     MoveLayer,
     EditShapeWeight,
@@ -3614,6 +3643,38 @@ impl EventState {
     }
     pub fn close_loop(&mut self, index: usize) {
         self.layer_event(E::CloseLoop, index);
+    }
+    /// Move `keys` (of the active layer) to a new Looped layer that repeats them.
+    pub fn loop_keys(&mut self, keys: &[Keyframe], ping_pong: bool) {
+        self.events.push(E::LoopKeys);
+        self.values.push(if ping_pong { 1. } else { 0. });
+        self.str_values.push(serde_json::to_string(keys).unwrap());
+    }
+    /// Give `path`'s bone this motion path, replacing the one it has. A new one goes on
+    /// the active layer (or on a new layer, when Base is active). `new_step` makes an undo step, so
+    /// dragging a node is one.
+    pub fn set_path(&mut self, path: &crate::motion_path::MotionPath, new_step: bool) {
+        self.events.push(E::SetPath);
+        self.values.push(if new_step { 1. } else { 0. });
+        self.str_values.push(serde_json::to_string(path).unwrap());
+    }
+    /// Turn a bone's position keys on the active layer into a motion path.
+    pub fn path_from_keys(&mut self, bone_id: i32) {
+        self.events.push(E::PathFromKeys);
+        self.values.push(bone_id as f32);
+        self.str_values.push("".to_string());
+    }
+    /// Remove a bone's motion path.
+    pub fn delete_path(&mut self, bone_id: i32) {
+        self.events.push(E::DeletePath);
+        self.values.push(bone_id as f32);
+        self.str_values.push("".to_string());
+    }
+    /// Turn a bone's motion path into keys, on its layer.
+    pub fn bake_path(&mut self, bone_id: i32) {
+        self.events.push(E::BakePath);
+        self.values.push(bone_id as f32);
+        self.str_values.push("".to_string());
     }
     /// Bake generator `generator` of layer `index` into keys.
     pub fn bake_generator(&mut self, index: usize, generator: usize) {

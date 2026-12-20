@@ -17,6 +17,8 @@ mod dialog;
 mod dragonbones_export;
 mod dragonbones_import;
 mod gltf_export;
+mod motion_path;
+mod path_ui;
 mod envelope;
 mod envelope_tool;
 mod export_sequence;
